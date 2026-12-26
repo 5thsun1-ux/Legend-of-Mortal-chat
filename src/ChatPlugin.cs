@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.115";
+	internal const string PluginVersion = "0.60.116";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -1636,11 +1636,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		// ── 오른쪽 전체(초상화+채팅) 위의 제목·동작 버튼줄 ──
 		// 0.60.111 — 버튼줄을 초상화 부분까지 넓게 쓰고, 폭을 넘으면 다음 줄로 내린다(3배 확대에서 잘림 방지).
 		GUILayout.BeginVertical();
-		string headerNick = ((_current != null) ? PackLoader.NicknameFor(_current.Id) : string.Empty);
-		if (string.IsNullOrEmpty(headerNick) && _current != null && Lang.Cur == Lang.Ko && !string.IsNullOrEmpty(_current.Title) && !PackLoader.IsProdKeyword(_current.Title))
-		{
-			headerNick = _current.Title;
-		}
+		string headerNick = ((_current != null) ? PackLoader.TitleFor(_current.Id, _current.Title) : string.Empty); // 언어별 별호·칭호(탈백유란/夺魄幽兰 등)
 		string headerTitle = ((_current != null) ? PersonaLabel(_current) : "LOMChat") + ((!string.IsNullOrEmpty(headerNick)) ? (" — " + headerNick) : string.Empty) + ("  v" + PluginVersion);
 		GUILayout.BeginHorizontal();
 		GUILayout.Label(headerTitle, Theme.Name);
@@ -3887,9 +3883,10 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 				continue;
 			}
 			cast.Append("◆ ").Append(TextSource.CharacterName(cid, card.Name));
-			if (!string.IsNullOrEmpty(card.Title))
+			string castTitle = PackLoader.TitleFor(cid, card.Title);
+			if (!string.IsNullOrEmpty(castTitle))
 			{
-				cast.Append(" — ").Append(card.Title);
+				cast.Append(" — ").Append(castTitle);
 			}
 			cast.Append('\n');
 			if (card.Intro != null && card.Intro.Count > 0)

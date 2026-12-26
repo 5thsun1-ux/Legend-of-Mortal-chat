@@ -76,6 +76,30 @@ internal sealed class PackLoader
 		return string.Empty;
 	}
 
+	// 현재 언어의 별호·칭호: 사용자 지정 별호가 최우선, 다음은 그 언어의 CharacterTitle,
+	//   한국어는 팩 Title. 제작용 키워드(m_StringValue 등)는 비운다.
+	internal static string TitleFor(string id, string fallbackTitle)
+	{
+		string nick = NicknameFor(id);
+		if (!string.IsNullOrEmpty(nick))
+		{
+			return nick;
+		}
+		if (Lang.Cur != Lang.Ko && !string.IsNullOrEmpty(id))
+		{
+			string loc = TextSource.Get("CharacterTitle/" + id);
+			if (!string.IsNullOrEmpty(loc) && !IsProdKeyword(loc))
+			{
+				return loc;
+			}
+		}
+		if (Lang.Cur == Lang.Ko && !string.IsNullOrEmpty(fallbackTitle) && !IsProdKeyword(fallbackTitle))
+		{
+			return fallbackTitle;
+		}
+		return string.Empty;
+	}
+
 	internal string LastWorldReason = string.Empty;
 
 	private List<string[]> _dialogue;
