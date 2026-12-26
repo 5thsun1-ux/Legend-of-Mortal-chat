@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.118";
+	internal const string PluginVersion = "0.60.119";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -62,6 +62,12 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 	private ConfigEntry<string> _baseUrl;
 
 	private ConfigEntry<string> _apiKey;
+
+	// 제공업체별 API 키 저장소(정규화 URL<TAB>키 줄 단위) — 한 키가 모든 AI에 넘어가던 문제 분리.
+	private ConfigEntry<string> _apiKeys;
+
+	// 키를 불러온 마지막 정규화 URL(주소 칸 포커스 해제 시 키 전환 판정용).
+	private string _baseUrlKeyLoaded = string.Empty;
 
 	private ConfigEntry<string> _model;
 
@@ -506,6 +512,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 		_baseUrl = ((BaseUnityPlugin)this).Config.Bind<string>("Api", "BaseUrl", "http://localhost:8888/v1", "OpenAI 호환 엔드포인트. 게임 안 [AI 설정] 화면에서도 바꿀 수 있습니다.");
 		_apiKey = ((BaseUnityPlugin)this).Config.Bind<string>("Api", "ApiKey", string.Empty, "API 키. 로컬 서버면 비워두어도 됩니다.");
+		_apiKeys = ((BaseUnityPlugin)this).Config.Bind<string>("Api", "ApiKeys", string.Empty, "제공업체별 API 키(정규화 URL<TAB>키, 줄 단위). ApiKey는 현재 저장 URL용 호환 키.");
 		_model = ((BaseUnityPlugin)this).Config.Bind<string>("Api", "Model", string.Empty, "모델 이름. 서버가 서빙하는 이름과 정확히 같아야 합니다.");
 		_temperature = ((BaseUnityPlugin)this).Config.Bind<float>("Api", "Temperature", 0.8f, "창의성(0~2).");
 		_maxTokens = ((BaseUnityPlugin)this).Config.Bind<int>("Api", "MaxTokens", 400, "답변 최대 토큰. 추론을 끄면 300~600 이면 충분합니다.");
@@ -603,11 +610,80 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		base.Logger.LogInfo((object)("[입력] 창 열림 시 게임 입력 봉쇄: " + InputMute.Install()));
 	}
 
+	// 제공업체별 키 저장소 파싱: 정규화 URL<TAB>키 줄 단위.
+	private Dictionary<string, string> LoadApiKeys()
+	{
+		Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.Ordinal);
+		string raw = (_apiKeys != null) ? (_apiKeys.Value ?? string.Empty) : string.Empty;
+		foreach (string line in raw.Split('\n'))
+		{
+			int tab = line.IndexOf('\t');
+			if (tab > 0)
+			{
+				map[line.Substring(0, tab).Trim()] = line.Substring(tab + 1);
+			}
+		}
+		return map;
+	}
+
+	// 저장 키: 주소 기반(정규화 URL). Kaggle·Colab 플레이스홀더 URL은 프리셋 종류로 구분한다(ApplyPreset).
+	private static string KeyStorageForUrl(string url)
+	{
+		return LlmClient.Normalize(url);
+	}
+
+	private string ApiKeyFor(string storageKey)
+	{
+		if (string.IsNullOrEmpty(storageKey))
+		{
+			return string.Empty;
+		}
+		string key;
+		if (LoadApiKeys().TryGetValue(storageKey, out key))
+		{
+			return key ?? string.Empty;
+		}
+		// 이전 단일 키 마이그레이션: 저장된 베이스 URL과 같으면 옛 키를 그 제공업체 것으로 간주한다.
+		if (_apiKey != null && !string.IsNullOrEmpty(_apiKey.Value) && string.Equals(storageKey, KeyStorageForUrl(_baseUrl.Value), StringComparison.Ordinal))
+		{
+			return _apiKey.Value;
+		}
+		return string.Empty;
+	}
+
+	private void SaveApiKey(string storageKey, string key)
+	{
+		if (string.IsNullOrEmpty(storageKey) || _apiKeys == null)
+		{
+			return;
+		}
+		Dictionary<string, string> map = LoadApiKeys();
+		if (string.IsNullOrEmpty(key))
+		{
+			map.Remove(storageKey);
+		}
+		else
+		{
+			map[storageKey] = key;
+		}
+		StringBuilder sb = new StringBuilder();
+		foreach (KeyValuePair<string, string> kv in map)
+		{
+			if (sb.Length > 0)
+			{
+				sb.Append('\n');
+			}
+			sb.Append(kv.Key).Append('\t').Append(kv.Value);
+		}
+		_apiKeys.Value = sb.ToString();
+	}
+
 	private void LoadEditFromConfig()
 	{
 		_editBaseUrl = _baseUrl.Value ?? string.Empty;
 		_editModel = _model.Value ?? string.Empty;
-		_editKey = _apiKey.Value ?? string.Empty;
+		_editKey = ApiKeyFor(KeyStorageForUrl(_editBaseUrl));
+		_baseUrlKeyLoaded = KeyStorageForUrl(_editBaseUrl);
 		_editExtra = _extraJson.Value ?? string.Empty;
 		_editMaxTokens = _maxTokens.Value.ToString(CultureInfo.InvariantCulture);
 		_editTimeout = _timeout.Value.ToString(CultureInfo.InvariantCulture);
@@ -4355,7 +4431,14 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			}
 		}
 		GUILayout.Label(L10n.T("ui.api_addr_hint"), Array.Empty<GUILayoutOption>());
+		GUI.SetNextControlName("lomchat_baseurl");
 		_editBaseUrl = GUILayout.TextField(_editBaseUrl ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
+		// 주소 칸을 벗어나면(포커스 해제) 그 주소의 제공업체 키로 전환한다 — 타이핑 도중에는 건드리지 않는다.
+		if (GUI.GetNameOfFocusedControl() != "lomchat_baseurl" && !string.Equals(KeyStorageForUrl(_editBaseUrl), _baseUrlKeyLoaded, StringComparison.Ordinal))
+		{
+			_baseUrlKeyLoaded = KeyStorageForUrl(_editBaseUrl);
+			_editKey = ApiKeyFor(_baseUrlKeyLoaded);
+		}
 		GUILayout.Label(L10n.F("ui.actual_request", LlmClient.Normalize(_editBaseUrl)), Array.Empty<GUILayoutOption>());
 		GUILayout.Label(L10n.T("ui.model_hint"), Array.Empty<GUILayoutOption>());
 		_editModel = GUILayout.TextField(_editModel ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
@@ -4933,6 +5016,12 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		{
 			_editModel = p.Model;
 		}
+		// Kaggle·Colab은 플레이스홀더 URL이 같으므로 종류별 키 칸을 쓴다.
+		string storageKey = (p.Url ?? string.Empty).Contains("<tunnel>")
+			? ("preset:" + (((p.Name ?? string.Empty).IndexOf("Colab", StringComparison.OrdinalIgnoreCase) >= 0) ? "colab" : "kaggle"))
+			: KeyStorageForUrl(p.Url);
+		_editKey = ApiKeyFor(storageKey); // 그 제공업체의 키만 불러온다(없으면 비움)
+		_baseUrlKeyLoaded = storageKey;
 		string u = (p.Url ?? string.Empty).ToLowerInvariant();
 		_presetKind = u.Contains("generativelanguage.googleapis.com") ? "gemini"
 			: (u.Contains("api.exaone.ai") ? "exaone"
@@ -4970,7 +5059,9 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 	{
 		_baseUrl.Value = (_editBaseUrl ?? string.Empty).Trim();
 		_model.Value = (_editModel ?? string.Empty).Trim();
-		_apiKey.Value = _editKey ?? string.Empty;
+		_apiKey.Value = _editKey ?? string.Empty; // 현재 저장 URL용 단일 키 호환 유지
+		SaveApiKey(!string.IsNullOrEmpty(_baseUrlKeyLoaded) ? _baseUrlKeyLoaded : KeyStorageForUrl(_editBaseUrl), _editKey ?? string.Empty); // 그 제공업체 키 칸에만 저장
+		_baseUrlKeyLoaded = KeyStorageForUrl(_editBaseUrl);
 		_extraJson.Value = (_editExtra ?? string.Empty).Trim();
 		if (int.TryParse(_editMaxTokens, out var result) && result > 0)
 		{
@@ -6649,7 +6740,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		else
 		{
 			llmClient.BaseUrl = _baseUrl.Value;
-			llmClient.ApiKey = _apiKey.Value;
+			llmClient.ApiKey = ApiKeyFor(KeyStorageForUrl(_baseUrl.Value)); // 저장된 URL의 제공업체 키
 			llmClient.Model = _model.Value;
 			llmClient.ExtraJson = MergeExtra(_extraJson.Value, _thinkingOff.Value, _baseUrl.Value);
 			llmClient.MaxTokens = _maxTokens.Value;
