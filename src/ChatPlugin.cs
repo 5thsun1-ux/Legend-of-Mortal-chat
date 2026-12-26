@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.109";
+	internal const string PluginVersion = "0.60.112";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -208,6 +208,12 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	private Vector2 _guidelinesScroll;
 
+	// AI 설정 탭 왼쪽 열(제공업체 버튼 + 안내 설명) 전체 스크롤 — 3배 확대에서 설명이 창 밖으로 잘리던 문제.
+	private Vector2 _providerGuideScroll;
+
+	// AI 설정 탭 오른쪽 열 전체 스크롤 — 버튼·필드가 창 아래로 잘리던 문제.
+	private Vector2 _settingsScroll;
+
 	private bool _showNotes;
 
 	// [지난 대화] 목록 패널 — 모든 지난 대화 파일(최신순)을 캐시했다가 그릴 때 쓴다(그릴 때마다 파일 훑지 않게).
@@ -278,8 +284,6 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 	private Vector2 _promptScroll;
 
 	private Vector2 _logScroll;
-
-	private Vector2 _providerScroll;
 
 	private Rect _window = new Rect(40f, 40f, 900f, 620f);
 
@@ -1629,6 +1633,132 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 		GUILayout.EndHorizontal();
 		GUILayout.EndVertical();
+		// ── 오른쪽 전체(초상화+채팅) 위의 제목·동작 버튼줄 ──
+		// 0.60.111 — 버튼줄을 초상화 부분까지 넓게 쓰고, 폭을 넘으면 다음 줄로 내린다(3배 확대에서 잘림 방지).
+		GUILayout.BeginVertical();
+		string headerTitle = ((_current != null) ? PersonaLabel(_current) : "LOMChat") + ((_current != null && Lang.Cur == Lang.Ko && !string.IsNullOrEmpty(_current.Title)) ? (" — " + _current.Title) : string.Empty) + ("  v" + PluginVersion);
+		GUILayout.BeginHorizontal();
+		GUILayout.Label(headerTitle, Theme.Name);
+		GUILayout.EndHorizontal();
+		float headerAvail = Mathf.Max(Theme.S(200f), W - colW - Theme.S(12f));
+		GUILayout.BeginHorizontal();
+		float actUsed = 0f;
+		void ActRow(float w)
+		{
+			if (actUsed > 0f && actUsed + w > headerAvail)
+			{
+				GUILayout.EndHorizontal();
+				GUILayout.BeginHorizontal();
+				actUsed = 0f;
+			}
+			actUsed += w;
+		}
+		// 컨텍스트·프롬프트 토큰 표시 제거 — 자동 압축 + 장기 기억으로 저장되므로 화면에 띄우지 않는다.
+		GUI.enabled = _current != null && !_busy;
+		string newChatLabel = L10n.T("ui.new_chat");
+		float newChatW = BtnW(newChatLabel);
+		ActRow(newChatW);
+		if (GUILayout.Button(newChatLabel, GUILayout.Width(newChatW)))
+		{
+			NewChat();
+		}
+		string pastLabel = L10n.T("ui.past") + (_showPast ? " ✕" : string.Empty);
+		float pastW = BtnW(pastLabel);
+		ActRow(pastW);
+		if (GUILayout.Button(pastLabel, GUILayout.Width(pastW)))
+		{
+			_showPast = !_showPast;
+			_pastList = null; // 열 때마다 최신 파일 목록으로 다시 채움
+		}
+		string exportLabel = L10n.T("ui.export");
+		float exportW = BtnW(exportLabel);
+		ActRow(exportW);
+		if (GUILayout.Button(exportLabel, GUILayout.Width(exportW)))
+		{
+			ExportChat();
+		}
+		string groupLabel = (_current != null && _groupChat.Contains(_current)) ? (L10n.T("ui.group") + " " + _groupChat.Count + " ✕") : ((_groupChat.Count > 0) ? (L10n.T("ui.group_add") + " " + _groupChat.Count) : L10n.T("ui.group_add"));
+		float groupW = BtnW(groupLabel);
+		ActRow(groupW);
+		if (GUILayout.Button(groupLabel, GUILayout.Width(groupW)))
+		{
+			ToggleGroupChat();
+		}
+		string delLabel = L10n.T("ui.del_conv");
+		float delW = BtnW(delLabel);
+		ActRow(delW);
+		if (GUILayout.Button(delLabel, GUILayout.Width(delW)))
+		{
+			DeleteConversation();
+		}
+		GUI.enabled = true;
+		string aiLabel = L10n.T("ui.ai") + ((_tab == 1) ? " ✕" : string.Empty);
+		float aiW = BtnW(aiLabel);
+		ActRow(aiW);
+		if (GUILayout.Button(aiLabel, (_tab == 1) ? Theme.SegOn : GUI.skin.button, GUILayout.Width(aiW)))
+		{
+			_tab = ((_tab == 1) ? 0 : 1);
+		}
+		// 0.60.83 — 다른 상단 버튼(AI 설정 등)과 같은 버튼 형식으로: 활성일 때 ✕ 표시 + SegOn.
+		string studioLabel = L10n.T("ui.studio") + (_showStudio ? " ✕" : string.Empty);
+		float studioW = BtnW(studioLabel);
+		ActRow(studioW);
+		if (GUILayout.Button(studioLabel, _showStudio ? Theme.SegOn : GUI.skin.button, GUILayout.Width(studioW)))
+		{
+			_showStudio = !_showStudio;
+		}
+		if (!IsRelease) // 배포판은 시작 시 자동 설치되므로 기억 버튼을 없앤다.
+		{
+			string memLabelTop = L10n.T("ui.mem"); // 0.59.0 — 장기 기억 «초반 세팅» 화면
+			float memW = BtnW(memLabelTop);
+			ActRow(memW);
+			if (GUILayout.Button(memLabelTop, GUILayout.Width(memW)))
+			{
+				_showMemory = !_showMemory;
+			}
+		}
+		string sitLabel = L10n.T("ui.situation") + (_showNotes ? " ✕" : string.Empty); // 페르소나·상황·배경 메모 패널
+		float sitW = BtnW(sitLabel);
+		ActRow(sitW);
+		if (GUILayout.Button(sitLabel, _showNotes ? Theme.SegOn : GUI.skin.button, GUILayout.Width(sitW)))
+		{
+			_showNotes = !_showNotes;
+		}
+		GUILayout.EndHorizontal();
+		// 새 릴리스 배너 — 시작 시 백그라운드 확인 결과. 설치는 승인 후에만.
+		if (_updateLatest != null)
+		{
+			GUILayout.BeginHorizontal();
+			GUILayout.Label("새 버전 " + _updateLatest.Tag + " 이 있습니다 (현재 " + PluginVersion + ")", Theme.Name);
+			GUILayout.FlexibleSpace();
+			if (GUILayout.Button(_updateBusy ? "확인 중…" : "업데이트", Theme.Primary, GUILayout.Width(BtnW("업데이트"))))
+			{
+				_updateConfirm = true;
+			}
+			GUILayout.EndHorizontal();
+		}
+		else if (!string.IsNullOrEmpty(_updateStatus) && _updateStatus.StartsWith("업데이트 다운로드 실패"))
+		{
+			GUILayout.Label(_updateStatus, Theme.Muted);
+		}
+		if (_updateConfirm && _updateLatest != null)
+		{
+			GUILayout.BeginHorizontal();
+			GUILayout.Label("LOMChat " + _updateLatest.Tag + " 로 업데이트합니다. 다운로드 후 게임이 재시작됩니다. 계속할까요?", _wrap);
+			GUILayout.EndHorizontal();
+			GUILayout.BeginHorizontal();
+			if (GUILayout.Button(_updateBusy ? "다운로드 중…" : "업데이트 설치", Theme.Primary, GUILayout.Width(BtnW("업데이트 설치"))))
+			{
+				InstallUpdate();
+			}
+			if (GUILayout.Button("나중에", GUILayout.Width(BtnW("나중에"))))
+			{
+				_updateConfirm = false;
+			}
+			GUILayout.EndHorizontal();
+		}
+		// ── 초상화(왼쪽) + 채팅(오른쪽) ──
+		GUILayout.BeginHorizontal(GUILayout.ExpandHeight(true));
 		// ── 가운데: 초상화 + 표정(게임 원본 Addressables 그림) ──
 		float porW = 0f;
 		// 합친 그룹(염관삼살·호접쌍웅·천면인마)은 멤버 초상을 겹쳐 한 번에 보여준다(순환이 아니라 동시).
@@ -1775,96 +1905,8 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			GUILayout.EndVertical();
 		}
 		}
-		// ── 오른쪽: 동작 버튼줄 · 채팅 · 입력 · 도구줄 ──
+		// ── 오른쪽: 채팅 · 입력 · 도구줄 (제목·동작 버튼줄은 초상화 위 전체 폭 줄에 있음) ──
 		GUILayout.BeginVertical();
-		GUILayout.BeginHorizontal();
-		GUILayout.Label(((_current != null) ? PersonaLabel(_current) : "LOMChat") + ((_current != null && Lang.Cur == Lang.Ko && !string.IsNullOrEmpty(_current.Title)) ? (" — " + _current.Title) : string.Empty) + ("  v" + PluginVersion), Theme.Name);
-		GUILayout.FlexibleSpace();
-		// 컨텍스트·프롬프트 토큰 표시 제거 — 자동 압축 + 장기 기억으로 저장되므로 화면에 띄우지 않는다.
-		GUILayout.Space(Theme.S(12f));
-		GUI.enabled = _current != null && !_busy;
-		if (GUILayout.Button(L10n.T("ui.new_chat"), GUILayout.Width(BtnW(L10n.T("ui.new_chat")))))
-		{
-			NewChat();
-		}
-		string pastLabel = L10n.T("ui.past") + (_showPast ? " ✕" : string.Empty);
-		if (GUILayout.Button(pastLabel, GUILayout.Width(BtnW(pastLabel))))
-		{
-			_showPast = !_showPast;
-			_pastList = null; // 열 때마다 최신 파일 목록으로 다시 채움
-		}
-		if (GUILayout.Button(L10n.T("ui.export"), GUILayout.Width(BtnW(L10n.T("ui.export")))))
-		{
-			ExportChat();
-		}
-		string groupLabel = (_current != null && _groupChat.Contains(_current)) ? (L10n.T("ui.group") + " " + _groupChat.Count + " ✕") : ((_groupChat.Count > 0) ? (L10n.T("ui.group_add") + " " + _groupChat.Count) : L10n.T("ui.group_add"));
-		if (GUILayout.Button(groupLabel, GUILayout.Width(BtnW(L10n.T("ui.group_add")))))
-		{
-			ToggleGroupChat();
-		}
-		if (GUILayout.Button(L10n.T("ui.del_conv"), GUILayout.Width(BtnW(L10n.T("ui.del_conv")))))
-		{
-			DeleteConversation();
-		}
-		GUI.enabled = true;
-		string aiLabel = L10n.T("ui.ai") + ((_tab == 1) ? " ✕" : string.Empty);
-		if (GUILayout.Button(aiLabel, (_tab == 1) ? Theme.SegOn : GUI.skin.button, GUILayout.Width(BtnW(aiLabel))))
-		{
-			_tab = ((_tab == 1) ? 0 : 1);
-		}
-		// 창작 지원·기억은 아래 도구줄에서 위로 — 상단 줄이 창 너비를 넘으면 줄바꿈된다.
-		// 0.60.83 — 다른 상단 버튼(AI 설정 등)과 같은 버튼 형식으로: 활성일 때 ✕ 표시 + SegOn.
-		string studioLabel = L10n.T("ui.studio") + (_showStudio ? " ✕" : string.Empty);
-		if (GUILayout.Button(studioLabel, _showStudio ? Theme.SegOn : GUI.skin.button, GUILayout.Width(BtnW(studioLabel))))
-		{
-			_showStudio = !_showStudio;
-		}
-		if (!IsRelease) // 배포판은 시작 시 자동 설치되므로 기억 버튼을 없앤다.
-		{
-			string memLabelTop = L10n.T("ui.mem"); // 0.59.0 — 장기 기억 «초반 세팅» 화면
-			if (GUILayout.Button(memLabelTop, GUILayout.Width(BtnW(memLabelTop))))
-			{
-				_showMemory = !_showMemory;
-			}
-		}
-		string sitLabel = L10n.T("ui.situation") + (_showNotes ? " ✕" : string.Empty); // 페르소나·상황·배경 메모 패널
-		if (GUILayout.Button(sitLabel, _showNotes ? Theme.SegOn : GUI.skin.button, GUILayout.Width(BtnW(sitLabel))))
-		{
-			_showNotes = !_showNotes;
-		}
-		GUILayout.EndHorizontal();
-		// 새 릴리스 배너 — 시작 시 백그라운드 확인 결과. 설치는 승인 후에만.
-		if (_updateLatest != null)
-		{
-			GUILayout.BeginHorizontal();
-			GUILayout.Label("새 버전 " + _updateLatest.Tag + " 이 있습니다 (현재 " + PluginVersion + ")", Theme.Name);
-			GUILayout.FlexibleSpace();
-			if (GUILayout.Button(_updateBusy ? "확인 중…" : "업데이트", Theme.Primary, GUILayout.Width(BtnW("업데이트"))))
-			{
-				_updateConfirm = true;
-			}
-			GUILayout.EndHorizontal();
-		}
-		else if (!string.IsNullOrEmpty(_updateStatus) && _updateStatus.StartsWith("업데이트 다운로드 실패"))
-		{
-			GUILayout.Label(_updateStatus, Theme.Muted);
-		}
-		if (_updateConfirm && _updateLatest != null)
-		{
-			GUILayout.BeginHorizontal();
-			GUILayout.Label("LOMChat " + _updateLatest.Tag + " 로 업데이트합니다. 다운로드 후 게임이 재시작됩니다. 계속할까요?", _wrap);
-			GUILayout.EndHorizontal();
-			GUILayout.BeginHorizontal();
-			if (GUILayout.Button(_updateBusy ? "다운로드 중…" : "업데이트 설치", Theme.Primary, GUILayout.Width(BtnW("업데이트 설치"))))
-			{
-				InstallUpdate();
-			}
-			if (GUILayout.Button("나중에", GUILayout.Width(BtnW("나중에"))))
-			{
-				_updateConfirm = false;
-			}
-			GUILayout.EndHorizontal();
-		}
 		// ── 채팅 영역: 말풍선 (사용자 오른쪽 진한 종잇조각, 인물 왼쪽 밝은 조가) ──
 		// 남은 높이 전체를 쓰도록 확장 → 입력줄·닫기줄이 세 열 바닥(이름표/표정줄 선)에 정렬. 로그/메모/프롬프트가 열리면 채팅이 자동으로 줄어듦.
 		_chatScroll = GUILayout.BeginScrollView(_chatScroll, GUILayout.ExpandHeight(true));
@@ -2090,8 +2132,10 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			DrawPastList();
 		}
 		// 0.60.6 — «창작 지원»은 여기서 인라인으로 펼치지 않고 전체화면(DrawWindow의 분기)으로 전환한다.
-		GUILayout.EndVertical();
-		GUILayout.EndHorizontal();
+		GUILayout.EndVertical(); // 채팅 열
+		GUILayout.EndHorizontal(); // 초상화+채팅
+		GUILayout.EndVertical(); // 제목·버튼줄 위 전체 폭 열
+		GUILayout.EndHorizontal(); // colsH
 	}
 
 	private void CyclePersona(int dir)
@@ -4174,54 +4218,81 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		//IL_072f: Unknown result type (might be due to invalid IL or missing references)
 		//IL_0734: Unknown result type (might be due to invalid IL or missing references)
 		GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
+		// 0.60.111 — 왼쪽 열(제공업체 버튼 + 안내 설명)을 통째로 스크롤한다. 3배 확대에서 설명이 창 아래로 잘리던 문제.
 		GUILayout.BeginVertical((GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(210f)) });
-		GUILayout.Label("제공업체 (누르면 주소·모델 채움)", Array.Empty<GUILayoutOption>());
-		_providerScroll = GUILayout.BeginScrollView(_providerScroll, (GUILayoutOption[])(object)new GUILayoutOption[2]
+		// 가로 스크롤은 끄고 세로만 — 내용 폭이 뷰포트보다 넓어져 버튼·설명이 좌우로 잘리던 문제.
+		_providerGuideScroll = GUILayout.BeginScrollView(_providerGuideScroll, false, true, (GUILayoutOption[])(object)new GUILayoutOption[2]
 		{
 			GUILayout.Width(Theme.S(200f)),
-			GUILayout.Height(Theme.S(230f))
+			GUILayout.ExpandHeight(true)
 		});
+		// 모든 라벨·버튼 폭을 고정해 내용 폭이 뷰포트를 넘지 않게 한다.
+		GUILayout.Label("제공업체 (누르면 주소·모델 채움)", _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
 		for (int i = 0; i < Presets.Length; i++)
 		{
-			if (GUILayout.Button(Presets[i].Name, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(190f)) }))
+			if (GUILayout.Button(Presets[i].Name, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) }))
 			{
 				ApplyPreset(Presets[i]);
 			}
 		}
-		GUILayout.EndScrollView();
-		GUILayout.Label(L10n.T("ui.provider_free"), _wrap, Array.Empty<GUILayoutOption>());
-		GUILayout.Label(L10n.T("ui.provider_gpu"), _wrap, Array.Empty<GUILayoutOption>());
-		GUILayout.Label(L10n.T("ui.provider_local"), _wrap, Array.Empty<GUILayoutOption>());
-		GUILayout.Label(L10n.T("ui.provider_paid"), _wrap, Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.provider_free"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.Label(L10n.T("ui.provider_gpu"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.Label(L10n.T("ui.provider_local"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.Label(L10n.T("ui.provider_paid"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
 #if !RELEASE
-		GUILayout.Label(L10n.T("ui.provider_ds"), _wrap, Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.provider_ds"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
 #endif
-		GUILayout.Label(L10n.T("ui.provider_cost"), _wrap, Array.Empty<GUILayoutOption>());
-		GUILayout.Label("※ Claude 는 자체 형식이라\n   OpenAI 호환이 아닙니다.", _wrap, Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.provider_cost"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.Label("※ Claude 는 자체 형식이라\n   OpenAI 호환이 아닙니다.", _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.EndScrollView();
 		GUILayout.EndVertical();
+		// 0.60.111 — 오른쪽 열도 통째로 스크롤한다. 버튼·필드가 창 밖으로 잘리던 문제.
 		GUILayout.BeginVertical(Array.Empty<GUILayoutOption>());
+		_settingsScroll = GUILayout.BeginScrollView(_settingsScroll, false, true, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.ExpandHeight(true) });
+		float setAvail = Mathf.Max(Theme.S(300f), W - Theme.S(222f));
+		float setUsed = 0f;
+		void SetRow(float w)
+		{
+			if (setUsed > 0f && setUsed + w > setAvail)
+			{
+				GUILayout.EndHorizontal();
+				GUILayout.BeginHorizontal();
+				setUsed = 0f;
+			}
+			setUsed += w;
+		}
 		GUILayout.BeginHorizontal();
-		if (GUILayout.Button("← 대화", Theme.SegOff, GUILayout.Width(Theme.S(76f))))
+		string backLabel = "← 대화";
+		SetRow(BtnW(backLabel));
+		if (GUILayout.Button(backLabel, Theme.SegOff, GUILayout.Width(BtnW(backLabel))))
 		{
 			_tab = 0;
 		}
-		if (!IsRelease && GUILayout.Button("팩 독립 복사", GUILayout.Width(Theme.S(104f)))) // 배포판에는 팩 독립 복사를 숨긴다.
+		if (!IsRelease) // 배포판에는 팩 독립 복사를 숨긴다.
 		{
-			CopyPackIndependent();
+			string copyLabel = "팩 독립 복사";
+			SetRow(BtnW(copyLabel));
+			if (GUILayout.Button(copyLabel, GUILayout.Width(BtnW(copyLabel))))
+			{
+				CopyPackIndependent();
+			}
 		}
 		string glBtn = L10n.T("ui.guidelines");
-		if (GUILayout.Button(glBtn, _showGuidelines ? Theme.SegOn : GUI.skin.button, GUILayout.Width(Theme.S(96f))))
+		SetRow(BtnW(glBtn));
+		if (GUILayout.Button(glBtn, _showGuidelines ? Theme.SegOn : GUI.skin.button, GUILayout.Width(BtnW(glBtn))))
 		{
 			_showGuidelines = !_showGuidelines;
 		}
-		if (GUILayout.Button(_updateBusy ? "업데이트 확인 중…" : "업데이트 확인", GUILayout.Width(Theme.S(104f))))
+		string updLabel = _updateBusy ? "업데이트 확인 중…" : "업데이트 확인";
+		SetRow(BtnW(updLabel));
+		if (GUILayout.Button(updLabel, GUILayout.Width(BtnW(updLabel))))
 		{
 			_updateChecked = true;
 			StartUpdateCheck();
 			_updateStatus = "업데이트 확인 중…";
 		}
-		GUILayout.Label(_copyBusy ? "복사 중… (오래 걸려도 기다리세요, 로그에 기록)" : ("현재 팩: " + _pack.Root + " — 팩을 config\\LOMChat\\pack에 사본하면 자체 팩으로 동작합니다"), Theme.Muted);
 		GUILayout.EndHorizontal();
+		GUILayout.Label(_copyBusy ? "복사 중… (오래 걸려도 기다리세요, 로그에 기록)" : ("현재 팩: " + _pack.Root + " — 팩을 config\\LOMChat\\pack에 사본하면 자체 팩으로 동작합니다"), _wrap);
 		if (_updateLatest != null)
 		{
 			GUILayout.Label("새 버전 " + _updateLatest.Tag + " 이 있습니다 (현재 " + PluginVersion + ") — 대화 화면의 [업데이트]에서 승인하면 설치됩니다.", Theme.Name);
@@ -4361,110 +4432,58 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		GUILayout.EndHorizontal();
 		GUILayout.Label("추가 JSON (비우면 위 '추론 끄기' 가 자동으로 넣습니다)", Array.Empty<GUILayoutOption>());
 		_editExtra = GUILayout.TextField(_editExtra ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
-		GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
-		if (GUILayout.Button("저장", (GUILayoutOption[])(object)new GUILayoutOption[2]
-		{
-			GUILayout.Width(Theme.S(80f)),
-			GUILayout.Height(Theme.S(28f))
-		}))
+		} // !IsRelease — MaxTokens·추론·대화 줄 설정은 개발판 전용. 저장·테스트·모델 버튼은 배포판도 쓴다.
+		// 0.60.111 — 저장·테스트·모델 버튼 줄도 폭을 넘으면 다음 줄로(3배 확대에서 잘림 방지).
+		setUsed = 0f;
+		GUILayout.BeginHorizontal();
+		SetRow(BtnW("저장"));
+		if (GUILayout.Button("저장", GUILayout.Width(BtnW("저장")), GUILayout.Height(Theme.S(28f))))
 		{
 			SaveSettings();
 		}
-		if (GUILayout.Button("연결 테스트", (GUILayoutOption[])(object)new GUILayoutOption[2]
-		{
-			GUILayout.Width(Theme.S(96f)),
-			GUILayout.Height(Theme.S(28f))
-		}))
+		SetRow(BtnW("연결 테스트"));
+		if (GUILayout.Button("연결 테스트", GUILayout.Width(BtnW("연결 테스트")), GUILayout.Height(Theme.S(28f))))
 		{
 			Test();
 		}
 		GUI.enabled = !_modelBusy;
-		if (GUILayout.Button((!_modelBusy) ? "모델 목록" : "조회 중…", (GUILayoutOption[])(object)new GUILayoutOption[2]
-		{
-			GUILayout.Width(Theme.S(90f)),
-			GUILayout.Height(Theme.S(28f))
-		}))
+		string modelsLabel = (!_modelBusy) ? "모델 목록" : "조회 중…";
+		SetRow(BtnW(modelsLabel));
+		if (GUILayout.Button(modelsLabel, GUILayout.Width(BtnW(modelsLabel)), GUILayout.Height(Theme.S(28f))))
 		{
 			FetchModels();
 		}
 		GUI.enabled = !_checkBusy && _models.Count > 0;
-		if (GUILayout.Button((!_checkBusy) ? "모델 연결 체크" : "체크 중…", (GUILayoutOption[])(object)new GUILayoutOption[2]
-		{
-			GUILayout.Width(Theme.S(120f)),
-			GUILayout.Height(Theme.S(28f))
-		}))
+		string checkLabel = (!_checkBusy) ? "모델 연결 체크" : "체크 중…";
+		SetRow(BtnW(checkLabel));
+		if (GUILayout.Button(checkLabel, GUILayout.Width(BtnW(checkLabel)), GUILayout.Height(Theme.S(28f))))
 		{
 			_checkConfirm = true;
 		}
 		GUI.enabled = true;
-		if (GUILayout.Button("진단", (GUILayoutOption[])(object)new GUILayoutOption[2]
+		if (!IsRelease)
 		{
-			GUILayout.Width(Theme.S(60f)),
-			GUILayout.Height(Theme.S(28f))
-		}))
-		{
-			_showLog = true;
-			Log("── 진단 ──");
-			string text = _pack.DiagReport();
-			string[] array = text.Split('\n');
-			for (int j = 0; j < array.Length; j++)
+			SetRow(BtnW("진단"));
+			if (GUILayout.Button("진단", GUILayout.Width(BtnW("진단")), GUILayout.Height(Theme.S(28f))))
 			{
-				Log(array[j]);
+				_showLog = true;
+				Log("── 진단 ──");
+				string text = _pack.DiagReport();
+				string[] array = text.Split('\n');
+				for (int j = 0; j < array.Length; j++)
+				{
+					Log(array[j]);
+				}
+				_status = L10n.T("st.diag_log");
 			}
-			_status = L10n.T("st.diag_log");
-		}
-		if (GUILayout.Button("되돌리기", (GUILayoutOption[])(object)new GUILayoutOption[2]
-		{
-			GUILayout.Width(Theme.S(84f)),
-			GUILayout.Height(Theme.S(28f))
-		}))
-		{
-			LoadEditFromConfig();
-			_status = L10n.T("st.cfg_reloaded");
+			SetRow(BtnW("되돌리기"));
+			if (GUILayout.Button("되돌리기", GUILayout.Width(BtnW("되돌리기")), GUILayout.Height(Theme.S(28f))))
+			{
+				LoadEditFromConfig();
+				_status = L10n.T("st.cfg_reloaded");
+			}
 		}
 		GUILayout.EndHorizontal();
-		} // !IsRelease
-		if (IsRelease)
-		{
-			// 배포판도 동일하게: 저장·연결 테스트·모델 목록·모델 연결 체크 (개발판 전용 진단·되돌리기만 제외).
-			GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
-			if (GUILayout.Button("저장", (GUILayoutOption[])(object)new GUILayoutOption[2]
-			{
-				GUILayout.Width(Theme.S(80f)),
-				GUILayout.Height(Theme.S(28f))
-			}))
-			{
-				SaveSettings();
-			}
-			if (GUILayout.Button("연결 테스트", (GUILayoutOption[])(object)new GUILayoutOption[2]
-			{
-				GUILayout.Width(Theme.S(96f)),
-				GUILayout.Height(Theme.S(28f))
-			}))
-			{
-				Test();
-			}
-			GUI.enabled = !_modelBusy;
-			if (GUILayout.Button((!_modelBusy) ? "모델 목록" : "조회 중…", (GUILayoutOption[])(object)new GUILayoutOption[2]
-			{
-				GUILayout.Width(Theme.S(90f)),
-				GUILayout.Height(Theme.S(28f))
-			}))
-			{
-				FetchModels();
-			}
-			GUI.enabled = !_checkBusy && _models.Count > 0;
-			if (GUILayout.Button((!_checkBusy) ? "모델 연결 체크" : "체크 중…", (GUILayoutOption[])(object)new GUILayoutOption[2]
-			{
-				GUILayout.Width(Theme.S(120f)),
-				GUILayout.Height(Theme.S(28f))
-			}))
-			{
-				_checkConfirm = true;
-			}
-			GUI.enabled = true;
-			GUILayout.EndHorizontal();
-		}
 		// 제미나이 무료 배정 안내 — [모델 연결 체크] 버튼 바로 아래에 둬서 눈에 띄게.
 		if (_presetKind == "gemini")
 		{
@@ -4551,6 +4570,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 		GUILayout.Label(Short(_status), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(34f)) });
 		DrawLogAndPrompt();
+		GUILayout.EndScrollView(); // 오른쪽 열 스크롤
 		GUILayout.EndVertical();
 		GUILayout.EndHorizontal();
 	}
@@ -5374,7 +5394,9 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		_pack.EnsureLineCounts(); // «3줄 이하 숨김»이 실제 대사 수를 보도록 먼저 채운다
 		ApplyRealNames(); // 0.59.3 — 인명사전: 실명 교체는 BuildGroups «전에»
 		BuildGroups();
-		_status = ((!flag) ? "팩을 찾지 못했습니다" : ("팩 다시 읽음 · 인물 " + _groups.Count + "명 (원자료 조각 " + _pack.People.Count + ")"));
+		// 팩 준비·인물 수 상태 메시지는 화면에 띄우지 않는다(로그에만 남김).
+		Log((!flag) ? "팩을 찾지 못했습니다" : ("팩 다시 읽음 · 인물 " + _groups.Count + "명 (원자료 조각 " + _pack.People.Count + ")"));
+		_status = string.Empty;
 	}
 
 	private string NotePath(string id, string kind)
