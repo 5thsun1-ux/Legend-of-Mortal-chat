@@ -67,11 +67,12 @@ internal sealed class PersonaSource
 				personaRecord.Member = enums.MemberOf(text2);
 			}
 			personaRecord.Name = Lookup(texts, resolver, "Character/" + text2);
-			personaRecord.Title = Lookup(texts, resolver, "CharacterTitle/" + text2);
+			string rawTitle = Lookup(texts, resolver, "CharacterTitle/" + text2);
+			personaRecord.Title = LOMChat.PackLoader.IsProdKeyword(rawTitle) ? string.Empty : rawTitle; // 제작용 키워드(m_StringValue 등) 제외
 			for (int l = 0; l < 5; l++)
 			{
 				string text3 = Lookup(texts, resolver, "CharacterIntro" + l + "/" + text2);
-				if (!string.IsNullOrEmpty(text3))
+				if (!string.IsNullOrEmpty(text3) && !LOMChat.PackLoader.IsProdKeyword(text3))
 				{
 					personaRecord.Intro.Add(text3);
 				}

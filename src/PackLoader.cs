@@ -35,6 +35,27 @@ internal sealed class PackLoader
 
 	private static readonly object _speakerGate = new object();
 
+	// 제작용 키워드(게임 CharacterTitle·intro 원자료에 섞인 Unity 직렬화 잔재) 판정:
+	//   "m_StringValue", "[m_stringvalue]" 같은 값은 별호·인물지로 쓰지 않는다.
+	internal static bool IsProdKeyword(string s)
+	{
+		if (string.IsNullOrEmpty(s))
+		{
+			return false;
+		}
+		string t = s.Trim().Trim('[', ']').Trim();
+		return string.Equals(t, "m_stringvalue", StringComparison.OrdinalIgnoreCase) || t.StartsWith("m_", StringComparison.Ordinal);
+	}
+
+	// 사용자 지정 별호(게임 원문 intro에 근거한 별명). 팩 로드 시 Title을 이 값으로 덮는다.
+	private static readonly Dictionary<string, string> NicknameById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+	{
+		{ "girl4", "금향궁살인마" },
+		{ "brother2", "날수상공" },
+		{ "brother3", "유협" },
+		{ "brother4", "무공불입" }
+	};
+
 	internal string LastWorldReason = string.Empty;
 
 	private List<string[]> _dialogue;
@@ -236,9 +257,10 @@ internal sealed class PackLoader
 						value.Name = str;
 					}
 					string str2 = Json.GetStr(root, "title");
-					if (!string.IsNullOrEmpty(str2))
+					value.Title = ((!string.IsNullOrEmpty(str2) && !IsProdKeyword(str2)) ? str2 : string.Empty);
+					if (NicknameById.TryGetValue(text2, out string nick))
 					{
-						value.Title = str2;
+						value.Title = nick; // 사용자 지정 별호가 게임 원자료 칭호보다 우선한다.
 					}
 					string str3 = Json.GetStr(root, "enum");
 					if (!string.IsNullOrEmpty(str3))
@@ -256,7 +278,7 @@ internal sealed class PackLoader
 						for (int j = 0; j < list.Count; j++)
 						{
 							string text3 = list[j] as string;
-							if (!string.IsNullOrEmpty(text3))
+							if (!string.IsNullOrEmpty(text3) && !IsProdKeyword(text3))
 							{
 								value.Intro.Add(text3);
 							}

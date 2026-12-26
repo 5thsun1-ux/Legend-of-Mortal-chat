@@ -144,7 +144,7 @@ internal static class PromptBuilder
 				value = locName;
 			}
 			string locTitle = TextSource.Get("CharacterTitle/" + card.Id);
-			if (!string.IsNullOrEmpty(locTitle))
+			if (!string.IsNullOrEmpty(locTitle) && !PackLoader.IsProdKeyword(locTitle))
 			{
 				titleText = locTitle;
 			}
