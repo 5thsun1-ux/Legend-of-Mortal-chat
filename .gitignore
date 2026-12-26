@@ -7,3 +7,6 @@ release/
 .vs/
 *.user
 *.suo
+
+# internal draft (not published in the repository)
+README_public.md

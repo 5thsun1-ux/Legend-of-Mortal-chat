@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.108";
+	internal const string PluginVersion = "0.60.109";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -469,8 +469,29 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	private int ExplainMode => Math.Max(0, Math.Min(1, _explain.Value));
 
+	// BepInEx가 게임과 함께 띄우는 검은 콘솔 창(Logging.Console)을 숨긴다.
+	// BepInEx.cfg에도 꺼 두어 다음 실행부터는 창 자체가 생기지 않게 한다.
+	private static void HideBepInExConsole()
+	{
+		try
+		{
+			if (BepInEx.ConsoleManager.ConfigConsoleEnabled != null && BepInEx.ConsoleManager.ConfigConsoleEnabled.Value)
+			{
+				BepInEx.ConsoleManager.ConfigConsoleEnabled.Value = false;
+			}
+			if (BepInEx.ConsoleManager.ConsoleActive)
+			{
+				BepInEx.ConsoleManager.DetachConsole();
+			}
+		}
+		catch
+		{
+		}
+	}
+
 	private void Awake()
 	{
+		HideBepInExConsole();
 		string text = Path.Combine(Paths.ConfigPath, "LOMChat");
 		try
 		{

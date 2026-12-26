@@ -384,6 +384,56 @@ namespace LOMChatSetup
 			return backupDir;
 		}
 
+		// BepInEx가 게임과 함께 띄우는 검은 콘솔 창(Logging.Console)을 끈다.
+		// 새로 푼 BepInEx는 BepInEx.cfg 가 기본값(Enabled = true)이라 게임을 실행할 때마다 터미널 창이 함께 열린다.
+		// 바꿨으면 true, 이미 꺼져 있었으면 false.
+		public static bool DisableBepInExConsole(string gameDir)
+		{
+			string cfg = Path.Combine(gameDir, @"BepInEx\config\BepInEx.cfg");
+			string dir = Path.GetDirectoryName(cfg);
+			if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+			List<string> lines = new List<string>();
+			if (File.Exists(cfg)) { lines.AddRange(File.ReadAllLines(cfg, Encoding.UTF8)); }
+			int section = -1;
+			for (int i = 0; i < lines.Count; i++)
+			{
+				string t = lines[i].Trim();
+				if (t.StartsWith("[") && t.EndsWith("]"))
+				{
+					if (section >= 0) { break; } // 다음 섹션에 도달 → [Logging.Console] 끝
+					if (string.Equals(t, "[Logging.Console]", StringComparison.OrdinalIgnoreCase)) { section = i; }
+				}
+				else if (section >= 0)
+				{
+					Match m = Regex.Match(lines[i], @"^\s*Enabled\s*=\s*(.*?)\s*$", RegexOptions.IgnoreCase);
+					if (m.Success)
+					{
+						if (string.Equals(m.Groups[1].Value, "false", StringComparison.OrdinalIgnoreCase)) { return false; }
+						lines[i] = "Enabled = false";
+						WriteLines(cfg, lines);
+						return true;
+					}
+				}
+			}
+			if (section >= 0)
+			{
+				lines.Insert(section + 1, "Enabled = false");
+			}
+			else
+			{
+				if (lines.Count > 0 && lines[lines.Count - 1].Trim().Length != 0) { lines.Add(""); }
+				lines.Add("[Logging.Console]");
+				lines.Add("Enabled = false");
+			}
+			WriteLines(cfg, lines);
+			return true;
+		}
+
+		private static void WriteLines(string path, List<string> lines)
+		{
+			File.WriteAllText(path, string.Join("\r\n", lines.ToArray()) + "\r\n", new UTF8Encoding(false));
+		}
+
 		private static void RestoreBackup(string backupDir, string gameDir)
 		{
 			try
@@ -533,6 +583,15 @@ namespace LOMChatSetup
 						RestoreBackup(backupDir, gi.GameDir);
 						throw;
 					}
+				}
+
+				// 1-b) BepInEx 검은 콘솔 창이 게임과 함께 뜨지 않게 BepInEx.cfg 를 고친다.
+				try
+				{
+					if (DisableBepInExConsole(gi.GameDir)) { log("bepinex_console_off", null); }
+				}
+				catch
+				{
 				}
 
 				// 2) LOMChat 최신 릴리스 DLL
