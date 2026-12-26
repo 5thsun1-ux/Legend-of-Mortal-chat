@@ -2,9 +2,25 @@
 
 LOMChat 是《活侠传（Legend of Mortal）》的 BepInEx 插件。用语气词典·人物角色·长期记忆和人物对话。
 
-## 必需：安装 BepInEx
+## 自动安装（推荐）
 
-**没有安装 BepInEx 就不会工作。** 只放 DLL 是什么都不会发生的。
+1. 在 [Releases](https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases/latest) 下载并运行 **`LOMChat_Setup.exe`**。
+   - 直接下载：https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases/latest/download/LOMChat_Setup.exe
+2. 出现管理员权限确认窗口时点 **[是]**（需要向游戏文件夹写入文件）。
+3. 安装窗口会自动查找游戏文件夹。找不到时用 **[浏览...]** 手动选择《活侠传》游戏文件夹。
+4. 点 **[开始安装]**，会自动下载并安装适合本机环境的 **BepInEx 最新构建**（本游戏为 Unity Mono · win-x64）和 **最新 LOMChat DLL**。
+5. 安装完成后点 **[启动游戏]**。
+
+- 游戏正在运行时无法安装。请关闭游戏后再运行。
+- 已经安装 BepInEx 时保持不变，只把 LOMChat DLL 换成最新版本（删除旧的 `LOMChat_*.dll`）。
+- 如果存在 BepInEx 5 等其他版本，会先把原有 `BepInEx` 文件夹备份到游戏文件夹内的 `BepInEx_backup_日期`，然后重新安装。
+- 显示语言跟随 Windows 显示语言（韩语·简体/繁体中文·日语，其他为 English），也可以在安装窗口右上角切换。
+
+## 手动安装
+
+**必须安装 BepInEx 才能运行。** 只放 DLL 什么都不会发生。
+
+### 1. 安装 BepInEx
 
 1. 下载 BepInEx（Unity Mono · win-x64 构建）。
    - https://builds.bepinex.dev/projects/bepinex
@@ -12,7 +28,7 @@ LOMChat 是《活侠传（Legend of Mortal）》的 BepInEx 插件。用语气�
    - 找到游戏根目录：在 Steam 库中选择《活侠传》→ 齿轮（设置）→ 管理 → 浏览本地文件。
    - 游戏根目录出现 `BepInEx\` 文件夹和 `doorstop_config.ini` 就成功了。
 
-## 安装 LOMChat
+### 2. 安装 LOMChat
 
 1. 解压这个发布 zip。
 2. 把 `LOMChat_*_release.dll` 复制到 `BepInEx\plugins\` 文件夹。

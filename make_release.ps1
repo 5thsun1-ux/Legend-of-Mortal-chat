@@ -65,6 +65,26 @@ if (Test-Path -LiteralPath $license) {
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -Force
 
+# One-click installer (installer\*.cs): always released under the same asset name LOMChat_Setup.exe
+# so the stable link .../releases/latest/download/LOMChat_Setup.exe keeps working.
+$setupScript = Join-Path $root "installer\build_setup.ps1"
+$setupExe    = Join-Path $root "bin\ReleaseBuild\LOMChat_Setup.exe"
+$setupAsset  = Join-Path $root "release\LOMChat_Setup.exe"
+if (Test-Path -LiteralPath $setupScript) {
+    & $setupScript -Version $Version
+    if (-not (Test-Path -LiteralPath $setupExe)) { throw "installer build failed: $setupExe not found" }
+    Copy-Item -LiteralPath $setupExe -Destination $setupAsset -Force
+}
+
 Get-Item -LiteralPath $zip | Select-Object FullName, Length, LastWriteTime
 Write-Host "Release package ready: $zip"
-Write-Host "Upload it to https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases as a release asset."
+if (Test-Path -LiteralPath $setupAsset) {
+    Get-Item -LiteralPath $setupAsset | Select-Object FullName, Length, LastWriteTime
+    Write-Host "Installer ready: $setupAsset"
+    Write-Host "Upload these to https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases as release assets (tag v$Version):"
+    Write-Host "  - LOMChat_$Version`_release.dll  (auto-update asset, required)"
+    Write-Host "  - LOMChat_Setup.exe  (one-click installer, keep this exact asset name)"
+    Write-Host "  - LOMChat_$Version`_release.zip  (manual install package)"
+} else {
+    Write-Host "Upload it to https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases as a release asset."
+}
