@@ -23,7 +23,7 @@ LOMChat은 《활협전(Legend of Mortal)》용 BepInEx 플러그인이다. 말�
 ### 1. BepInEx 설치
 
 1. BepInEx(Unity Mono · win-x64 빌드)를 다운로드한다.
-   - https://builds.bepinex.dev/projects/bepinex
+   - https://builds.bepinex.dev/projects/bepinex_be (목록에서 `BepInEx-Unity.Mono-win-x64-…zip`을 고른다)
 2. 다운로드한 zip을 게임 루트 폴더에 압축 해제한다.
    - 게임 루트 찾기: 스팀 라이브러리에서 《활협전》을 선택 → 톱니바퀴(설정) → 관리 → 로컬 파일 탐색.
    - `BepInEx\` 폴더와 `doorstop_config.ini`가 게임 루트에 생기면 성공이다.
