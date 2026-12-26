@@ -23,7 +23,7 @@ LOMChat 是《活俠傳（Legend of Mortal）》的 BepInEx 外掛。用語氣�
 ### 1. 安裝 BepInEx
 
 1. 下載 BepInEx（Unity Mono · win-x64 組建）。
-   - https://builds.bepinex.dev/projects/bepinex
+   - https://builds.bepinex.dev/projects/bepinex_be （在列表中選 `BepInEx-Unity.Mono-win-x64-…zip`）
 2. 把下載的 zip 解壓縮到遊戲根目錄。
    - 找到遊戲根目錄：在 Steam 媒體庫中選擇《活俠傳》→ 齒輪（設定）→ 管理 → 瀏覽本機檔案。
    - 遊戲根目錄出現 `BepInEx\` 資料夾和 `doorstop_config.ini` 就成功了。
