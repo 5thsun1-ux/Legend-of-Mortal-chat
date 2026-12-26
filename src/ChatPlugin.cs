@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.116";
+	internal const string PluginVersion = "0.60.117";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -4229,10 +4229,11 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			GUILayout.ExpandHeight(true)
 		});
 		// 모든 라벨·버튼 폭을 고정해 내용 폭이 뷰포트를 넘지 않게 한다.
-		GUILayout.Label("제공업체 (누르면 주소·모델 채움)", _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.Label(L10n.T("ui.providers_title"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
 		for (int i = 0; i < Presets.Length; i++)
 		{
-			if (GUILayout.Button(Presets[i].Name, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) }))
+			string presetName = PresetDisplayName(Presets[i]);
+			if (GUILayout.Button(presetName, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) }))
 			{
 				ApplyPreset(Presets[i]);
 			}
@@ -4245,7 +4246,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		GUILayout.Label(L10n.T("ui.provider_ds"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
 #endif
 		GUILayout.Label(L10n.T("ui.provider_cost"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
-		GUILayout.Label("※ Claude 는 자체 형식이라\n   OpenAI 호환이 아닙니다.", _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
+		GUILayout.Label(L10n.T("ui.claude_note"), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(188f)) });
 		GUILayout.EndScrollView();
 		GUILayout.EndVertical();
 		// 0.60.111 — 오른쪽 열도 통째로 스크롤한다. 버튼·필드가 창 밖으로 잘리던 문제.
@@ -4264,7 +4265,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			setUsed += w;
 		}
 		GUILayout.BeginHorizontal();
-		string backLabel = "← 대화";
+		string backLabel = L10n.T("ui.back_chat");
 		SetRow(BtnW(backLabel));
 		if (GUILayout.Button(backLabel, Theme.SegOff, GUILayout.Width(BtnW(backLabel))))
 		{
@@ -4272,7 +4273,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 		if (!IsRelease) // 배포판에는 팩 독립 복사를 숨긴다.
 		{
-			string copyLabel = "팩 독립 복사";
+			string copyLabel = L10n.T("ui.copy_pack");
 			SetRow(BtnW(copyLabel));
 			if (GUILayout.Button(copyLabel, GUILayout.Width(BtnW(copyLabel))))
 			{
@@ -4285,19 +4286,19 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		{
 			_showGuidelines = !_showGuidelines;
 		}
-		string updLabel = _updateBusy ? "업데이트 확인 중…" : "업데이트 확인";
+		string updLabel = _updateBusy ? L10n.T("ui.update_checking") : L10n.T("ui.update_check");
 		SetRow(BtnW(updLabel));
 		if (GUILayout.Button(updLabel, GUILayout.Width(BtnW(updLabel))))
 		{
 			_updateChecked = true;
 			StartUpdateCheck();
-			_updateStatus = "업데이트 확인 중…";
+			_updateStatus = L10n.T("ui.update_checking");
 		}
 		GUILayout.EndHorizontal();
-		GUILayout.Label(_copyBusy ? "복사 중… (오래 걸려도 기다리세요, 로그에 기록)" : ("현재 팩: " + _pack.Root + " — 팩을 config\\LOMChat\\pack에 사본하면 자체 팩으로 동작합니다"), _wrap);
+		GUILayout.Label(_copyBusy ? L10n.T("ui.copying_pack") : L10n.F("ui.current_pack", _pack.Root), _wrap);
 		if (_updateLatest != null)
 		{
-			GUILayout.Label("새 버전 " + _updateLatest.Tag + " 이 있습니다 (현재 " + PluginVersion + ") — 대화 화면의 [업데이트]에서 승인하면 설치됩니다.", Theme.Name);
+			GUILayout.Label(L10n.F("ui.new_version", _updateLatest.Tag, PluginVersion), Theme.Name);
 		}
 		else if (!string.IsNullOrEmpty(_updateStatus))
 		{
@@ -4353,33 +4354,33 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 				Application.OpenURL("https://opencode.ai");
 			}
 		}
-		GUILayout.Label("API 주소  (localhost:8888 처럼 호스트만 넣어도 됨 · /v1 자동 · http:// 자동)", Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.api_addr_hint"), Array.Empty<GUILayoutOption>());
 		_editBaseUrl = GUILayout.TextField(_editBaseUrl ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
-		GUILayout.Label("→ 실제 요청: " + LlmClient.Normalize(_editBaseUrl), Array.Empty<GUILayoutOption>());
-		GUILayout.Label("모델  (서버가 서빙하는 이름. `curl 주소/v1/models` 로 확인)", Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.F("ui.actual_request", LlmClient.Normalize(_editBaseUrl)), Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.model_hint"), Array.Empty<GUILayoutOption>());
 		_editModel = GUILayout.TextField(_editModel ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
-		GUILayout.Label("API Key  (Unsloth Studio 는 필수: Settings → API 의 sk-unsloth-… 키)", Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.api_key_hint"), Array.Empty<GUILayoutOption>());
 		_editKey = GUILayout.PasswordField(_editKey ?? string.Empty, '●', (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
 		if (!IsRelease) // 배포판에는 MaxTokens부터 아래 설정(진단·되돌리기까지)을 숨긴다 — 주소·모델·키만 남긴다.
 		{
 		GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
 		GUILayout.Label("MaxTokens", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(90f)) });
 		_editMaxTokens = GUILayout.TextField(_editMaxTokens ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(70f)) });
-		GUILayout.Label("Timeout(초)", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(90f)) });
+		GUILayout.Label(L10n.T("ui.timeout_sec"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(90f)) });
 		_editTimeout = GUILayout.TextField(_editTimeout ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(60f)) });
 		GUILayout.Label("Temperature", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(90f)) });
 		_editTemp = GUILayout.TextField(_editTemp ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(60f)) });
 		GUILayout.EndHorizontal();
-		_useWorld.Value = GUILayout.Toggle(_useWorld.Value, " 세계관 문구([관련 설정]) 사용", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(300f)) });
+		_useWorld.Value = GUILayout.Toggle(_useWorld.Value, L10n.T("ui.world_toggle"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(300f)) });
 		GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
-		GUILayout.Label("출력·추론", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(70f)) });
-		if (GUILayout.Button("품질 따라가기", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(96f)) }))
+		GUILayout.Label(L10n.T("ui.output_reasoning"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(70f)) });
+		if (GUILayout.Button(L10n.T("ui.follow_quality"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(96f)) }))
 		{
 			QualityValues(Quality, out var _, out var maxTokens, out var _, out var _);
 			SetMaxTokens(maxTokens);
 		}
 		bool value = _thinkingOff.Value;
-		bool flag = GUILayout.Toggle(value, " 추론(thinking) 끄기", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(160f)) });
+		bool flag = GUILayout.Toggle(value, L10n.T("ui.thinking_off"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(160f)) });
 		if (flag != value)
 		{
 			_thinkingOff.Value = flag;
@@ -4395,11 +4396,11 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 		GUILayout.EndHorizontal();
 		GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
-		GUILayout.Label("대화 줄", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(70f)) });
+		GUILayout.Label(L10n.T("ui.chat_lines"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(70f)) });
 		_editHistory = GUILayout.TextField(_editHistory ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(48f)) });
-		GUILayout.Label("예시: 표정당 1 +" + ExamplesForQuality(Quality) + "개(자동)", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(140f)) });
+		GUILayout.Label(L10n.F("ui.examples_n", ExamplesForQuality(Quality)), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(140f)) });
 		bool recallVal = _recallHistory.Value;
-		bool recallFlag = GUILayout.Toggle(recallVal, " 예전 대화 검색", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(116f)) });
+		bool recallFlag = GUILayout.Toggle(recallVal, L10n.T("ui.recall_history"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(116f)) });
 		if (recallFlag != recallVal)
 		{
 			_recallHistory.Value = recallFlag;
@@ -4414,7 +4415,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			Log(_status);
 		}
 		bool mfVal = _moodFirst.Value;
-		bool mfFlag = GUILayout.Toggle(mfVal, " 표정 사전", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(96f)) });
+		bool mfFlag = GUILayout.Toggle(mfVal, L10n.T("ui.mood_dict"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(96f)) });
 		if (mfFlag != mfVal)
 		{
 			_moodFirst.Value = mfFlag;
@@ -4428,35 +4429,37 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			_status = string.Empty; // 하드코딩 표시 제거.
 			Log(_status);
 		}
-		GUILayout.Label("인물지 문단", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(74f)) });
+		GUILayout.Label(L10n.T("ui.intro_paras"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(74f)) });
 		_editIntroParas = GUILayout.TextField(_editIntroParas ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(48f)) });
-		GUILayout.Label("프롬프트 ≈" + _promptTokens + "토큰", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(140f)) });
+		GUILayout.Label(L10n.F("ui.prompt_tokens", _promptTokens), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(140f)) });
 		GUILayout.EndHorizontal();
-		GUILayout.Label("추가 JSON (비우면 위 '추론 끄기' 가 자동으로 넣습니다)", Array.Empty<GUILayoutOption>());
+		GUILayout.Label(L10n.T("ui.extra_json"), Array.Empty<GUILayoutOption>());
 		_editExtra = GUILayout.TextField(_editExtra ?? string.Empty, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(24f)) });
 		} // !IsRelease — MaxTokens·추론·대화 줄 설정은 개발판 전용. 저장·테스트·모델 버튼은 배포판도 쓴다.
 		// 0.60.111 — 저장·테스트·모델 버튼 줄도 폭을 넘으면 다음 줄로(3배 확대에서 잘림 방지).
 		setUsed = 0f;
 		GUILayout.BeginHorizontal();
-		SetRow(BtnW("저장"));
-		if (GUILayout.Button("저장", GUILayout.Width(BtnW("저장")), GUILayout.Height(Theme.S(28f))))
+		string saveLabel = L10n.T("ui.save");
+		SetRow(BtnW(saveLabel));
+		if (GUILayout.Button(saveLabel, GUILayout.Width(BtnW(saveLabel)), GUILayout.Height(Theme.S(28f))))
 		{
 			SaveSettings();
 		}
-		SetRow(BtnW("연결 테스트"));
-		if (GUILayout.Button("연결 테스트", GUILayout.Width(BtnW("연결 테스트")), GUILayout.Height(Theme.S(28f))))
+		string testLabel = L10n.T("ui.test_conn");
+		SetRow(BtnW(testLabel));
+		if (GUILayout.Button(testLabel, GUILayout.Width(BtnW(testLabel)), GUILayout.Height(Theme.S(28f))))
 		{
 			Test();
 		}
 		GUI.enabled = !_modelBusy;
-		string modelsLabel = (!_modelBusy) ? "모델 목록" : "조회 중…";
+		string modelsLabel = (!_modelBusy) ? L10n.T("ui.model_list") : L10n.T("ui.querying");
 		SetRow(BtnW(modelsLabel));
 		if (GUILayout.Button(modelsLabel, GUILayout.Width(BtnW(modelsLabel)), GUILayout.Height(Theme.S(28f))))
 		{
 			FetchModels();
 		}
 		GUI.enabled = !_checkBusy && _models.Count > 0;
-		string checkLabel = (!_checkBusy) ? "모델 연결 체크" : "체크 중…";
+		string checkLabel = (!_checkBusy) ? L10n.T("ui.check_models") : L10n.T("ui.checking");
 		SetRow(BtnW(checkLabel));
 		if (GUILayout.Button(checkLabel, GUILayout.Width(BtnW(checkLabel)), GUILayout.Height(Theme.S(28f))))
 		{
@@ -4465,11 +4468,12 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		GUI.enabled = true;
 		if (!IsRelease)
 		{
-			SetRow(BtnW("진단"));
-			if (GUILayout.Button("진단", GUILayout.Width(BtnW("진단")), GUILayout.Height(Theme.S(28f))))
+			string diagLabel = L10n.T("ui.diag");
+			SetRow(BtnW(diagLabel));
+			if (GUILayout.Button(diagLabel, GUILayout.Width(BtnW(diagLabel)), GUILayout.Height(Theme.S(28f))))
 			{
 				_showLog = true;
-				Log("── 진단 ──");
+				Log("── " + diagLabel + " ──");
 				string text = _pack.DiagReport();
 				string[] array = text.Split('\n');
 				for (int j = 0; j < array.Length; j++)
@@ -4478,8 +4482,9 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 				}
 				_status = L10n.T("st.diag_log");
 			}
-			SetRow(BtnW("되돌리기"));
-			if (GUILayout.Button("되돌리기", GUILayout.Width(BtnW("되돌리기")), GUILayout.Height(Theme.S(28f))))
+			string restoreLabel = L10n.T("ui.restore");
+			SetRow(BtnW(restoreLabel));
+			if (GUILayout.Button(restoreLabel, GUILayout.Width(BtnW(restoreLabel)), GUILayout.Height(Theme.S(28f))))
 			{
 				LoadEditFromConfig();
 				_status = L10n.T("st.cfg_reloaded");
@@ -4494,14 +4499,14 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		// 0.60.89 — 모델 연결 체크는 실행 전 확인: 목록의 모든 모델을 하나씩 호출한다.
 		if (_checkConfirm)
 		{
-			GUILayout.Label("모델 연결 체크는 확인된 " + CheckTargets(_editBaseUrl).Length + "개 모델을 하나씩 호출하므로 수 분 걸릴 수 있고, 무료 티어 호출량을 쓰게 됩니다.", _wrap, Array.Empty<GUILayoutOption>());
+			GUILayout.Label(L10n.F("ui.check_warn", CheckTargets(_editBaseUrl).Length), _wrap, Array.Empty<GUILayoutOption>());
 			GUILayout.BeginHorizontal(Array.Empty<GUILayoutOption>());
-			if (GUILayout.Button("진짜 하시겠습니까?", Theme.Primary, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(160f)) }))
+			if (GUILayout.Button(L10n.T("ui.check_confirm"), Theme.Primary, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(160f)) }))
 			{
 				_checkConfirm = false;
 				CheckModels();
 			}
-			if (GUILayout.Button("취소", (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(80f)) }))
+			if (GUILayout.Button(L10n.T("ui.cancel"), (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Width(Theme.S(80f)) }))
 			{
 				_checkConfirm = false;
 			}
@@ -4546,7 +4551,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			}
 			if (shown.Count > 0)
 			{
-				GUILayout.Label((fromCheck ? "연결 확인된 모델 " : "연결 확인된 모델 ") + shown.Count + "개 (전체 " + _models.Count + "개) — 누르면 위 모델칸에 들어갑니다", Array.Empty<GUILayoutOption>());
+				GUILayout.Label(L10n.F("ui.models_checked", shown.Count, _models.Count), Array.Empty<GUILayoutOption>());
 				_modelScroll = GUILayout.BeginScrollView(_modelScroll, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(70f)) });
 				for (int k = 0; k < shown.Count; k++)
 				{
@@ -4559,11 +4564,11 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			}
 			else if (_checkBusy)
 			{
-				GUILayout.Label("모델 연결 체크 중… (" + ((_checkTargetCount > 0) ? _checkTargetCount : _models.Count) + "개 호출)", Theme.Muted);
+				GUILayout.Label(L10n.F("ui.checking_models", ((_checkTargetCount > 0) ? _checkTargetCount : _models.Count)), Theme.Muted);
 			}
 			else
 			{
-				GUILayout.Label("연결이 확인된 모델이 없습니다 — [모델 연결 체크]로 지금 상태를 확인하세요", Theme.Muted);
+				GUILayout.Label(L10n.T("ui.no_checked_models"), Theme.Muted);
 			}
 		}
 		if (!string.IsNullOrEmpty(_checkSummary))
@@ -4868,6 +4873,57 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 		_status = string.Empty; // MaxTokens 표시 제거(프롬프트·토큰 관련).
 		Log(_status);
+	}
+
+	// 프리셋 버튼 표시명 — URL·모델로 판별해 현재 언어의 L10n 키를 쓴다(원본 Name은 한국어).
+	private static string PresetDisplayName(Preset p)
+	{
+		string u = (p.Url ?? string.Empty).ToLowerInvariant();
+		if (u.Contains("generativelanguage.googleapis.com"))
+		{
+			return L10n.T("ui.preset_gemini");
+		}
+		if (u.Contains("api.exaone.ai"))
+		{
+			return L10n.T("ui.preset_exaone");
+		}
+		if (u.Contains("trycloudflare.com"))
+		{
+			return ((p.Name ?? string.Empty).IndexOf("Colab", StringComparison.OrdinalIgnoreCase) >= 0) ? L10n.T("ui.preset_colab") : L10n.T("ui.preset_kaggle");
+		}
+		if (u.Contains("127.0.0.1:18081"))
+		{
+			return ((p.Model ?? string.Empty).IndexOf("expert", StringComparison.OrdinalIgnoreCase) >= 0) ? L10n.T("ui.preset_ds_expert") : L10n.T("ui.preset_ds_chat");
+		}
+		if (u.Contains("localhost:8888"))
+		{
+			return L10n.T("ui.preset_local");
+		}
+		if (u.Contains("api.openai.com"))
+		{
+			return L10n.T("ui.preset_openai");
+		}
+		if (u.Contains("api.deepseek.com"))
+		{
+			return L10n.T("ui.preset_deepseek");
+		}
+		if (u.Contains("api.moonshot.ai"))
+		{
+			return L10n.T("ui.preset_kimi");
+		}
+		if (u.Contains("open.bigmodel.cn"))
+		{
+			return L10n.T("ui.preset_glm");
+		}
+		if (u.Contains("api.siliconflow.cn"))
+		{
+			return L10n.T("ui.preset_siliconflow");
+		}
+		if (u.Contains("openrouter.ai"))
+		{
+			return L10n.T("ui.preset_openrouter");
+		}
+		return p.Name ?? string.Empty;
 	}
 
 	private void ApplyPreset(Preset p)
