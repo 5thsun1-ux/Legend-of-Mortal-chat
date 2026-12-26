@@ -143,10 +143,18 @@ internal static class PromptBuilder
 			{
 				value = locName;
 			}
-			string locTitle = TextSource.Get("CharacterTitle/" + card.Id);
-			if (!string.IsNullOrEmpty(locTitle) && !PackLoader.IsProdKeyword(locTitle))
+			string nick = PackLoader.NicknameFor(card.Id);
+			if (!string.IsNullOrEmpty(nick))
 			{
-				titleText = locTitle;
+				titleText = nick; // 사용자 지정 별호(언어별)가 게임 원자료 칭호보다 우선한다.
+			}
+			else
+			{
+				string locTitle = TextSource.Get("CharacterTitle/" + card.Id);
+				if (!string.IsNullOrEmpty(locTitle) && !PackLoader.IsProdKeyword(locTitle))
+				{
+					titleText = locTitle;
+				}
 			}
 			List<string> locIntro = new List<string>();
 			for (int ci = 0; ci <= 4; ci++)

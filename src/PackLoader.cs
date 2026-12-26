@@ -47,14 +47,29 @@ internal sealed class PackLoader
 		return string.Equals(t, "m_stringvalue", StringComparison.OrdinalIgnoreCase) || t.StartsWith("m_", StringComparison.Ordinal);
 	}
 
-	// 사용자 지정 별호(게임 원문 intro에 근거한 별명). 팩 로드 시 Title을 이 값으로 덮는다.
-	private static readonly Dictionary<string, string> NicknameById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+	// 사용자 지정 별호(게임 원문 intro에 근거한 별명). 값은 언어 인덱스(Lang.Ko=0·ZhCn=1·ZhTw=2·Ja=3) 순서.
+	//   한국어(0)는 팩 로드 시 Title을 이 값으로 덮고, 다른 언어는 PromptBuilder가 TextSource보다 우선해 쓴다.
+	private static readonly Dictionary<string, string[]> NicknameByLang = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
 	{
-		{ "girl4", "금향궁살인마" },
-		{ "brother2", "날수상공" },
-		{ "brother3", "유협" },
-		{ "brother4", "무공불입" }
+		{ "girl4", new string[] { "금향궁살인마", "金香宫杀人魔", "金香宮殺人魔", "金香宮殺人魔" } },
+		{ "brother2", new string[] { "날수상공", "辣手相公", "辣手相公", "悪辣相公" } },
+		{ "brother3", new string[] { "유협", "游侠", "遊俠", "遊侠" } },
+		{ "brother4", new string[] { "무공불입", "无孔不入", "無孔不入", "無孔不入" } }
 	};
+
+	internal static string NicknameFor(string id)
+	{
+		if (string.IsNullOrEmpty(id))
+		{
+			return string.Empty;
+		}
+		string[] arr;
+		if (NicknameByLang.TryGetValue(id, out arr) && Lang.Cur >= 0 && Lang.Cur < arr.Length)
+		{
+			return arr[Lang.Cur] ?? string.Empty;
+		}
+		return string.Empty;
+	}
 
 	internal string LastWorldReason = string.Empty;
 
@@ -258,9 +273,9 @@ internal sealed class PackLoader
 					}
 					string str2 = Json.GetStr(root, "title");
 					value.Title = ((!string.IsNullOrEmpty(str2) && !IsProdKeyword(str2)) ? str2 : string.Empty);
-					if (NicknameById.TryGetValue(text2, out string nick))
+					if (NicknameByLang.TryGetValue(text2, out string[] nickArr) && nickArr.Length > Lang.Ko)
 					{
-						value.Title = nick; // 사용자 지정 별호가 게임 원자료 칭호보다 우선한다.
+						value.Title = nickArr[Lang.Ko]; // 한국어 별호가 게임 원자료 칭호보다 우선한다.
 					}
 					string str3 = Json.GetStr(root, "enum");
 					if (!string.IsNullOrEmpty(str3))

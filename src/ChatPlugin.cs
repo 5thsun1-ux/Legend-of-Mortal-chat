@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.113";
+	internal const string PluginVersion = "0.60.114";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -1636,7 +1636,12 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		// ── 오른쪽 전체(초상화+채팅) 위의 제목·동작 버튼줄 ──
 		// 0.60.111 — 버튼줄을 초상화 부분까지 넓게 쓰고, 폭을 넘으면 다음 줄로 내린다(3배 확대에서 잘림 방지).
 		GUILayout.BeginVertical();
-		string headerTitle = ((_current != null) ? PersonaLabel(_current) : "LOMChat") + ((_current != null && Lang.Cur == Lang.Ko && !string.IsNullOrEmpty(_current.Title)) ? (" — " + _current.Title) : string.Empty) + ("  v" + PluginVersion);
+		string headerNick = ((_current != null) ? PackLoader.NicknameFor(_current.Id) : string.Empty);
+		if (string.IsNullOrEmpty(headerNick) && _current != null && Lang.Cur == Lang.Ko && !string.IsNullOrEmpty(_current.Title) && !PackLoader.IsProdKeyword(_current.Title))
+		{
+			headerNick = _current.Title;
+		}
+		string headerTitle = ((_current != null) ? PersonaLabel(_current) : "LOMChat") + ((!string.IsNullOrEmpty(headerNick)) ? (" — " + headerNick) : string.Empty) + ("  v" + PluginVersion);
 		GUILayout.BeginHorizontal();
 		GUILayout.Label(headerTitle, Theme.Name);
 		GUILayout.EndHorizontal();
@@ -9216,7 +9221,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			{ "zh_cn", "鹤侠(鹤守) — 修行千年的神鹤之魂。附在吴小梅的右手上，与她共用一身，自称「鹤侠」。已統合进吴小梅的人格，用鹤守(special805)的全部大白。" },
 			{ "zh_tw", "鶴俠(鶴守) — 修行千年的神鶴之魂。附在吳小梅的右手上，與她共用一身，自稱「鶴俠」。已統合進吳小梅的人格，用鶴守(special805)的全部大白。" },
 			{ "ja", "鶴俠(鶴守) — 千年修行した神鶴の魂。呉小梅の右手に憑り、一身を共にし、「鶴俠」と自称する。呉小梅の人格に統合済みで、鶴守(special805)の台詞全体を使う。" },
-		}, new HashSet<string>(StringComparer.Ordinal) { "normal", "special1" }, "Girl5_小梅", null, true, "공동파"); // 학수는 손만 나오는 일러스트뿐 — 공유 아트 설정의 normal→special.png, special1→special2.png만(결합 키)
+		}, new HashSet<string>(StringComparer.Ordinal) { "special1" }, "Girl5_小梅", null, true, "공동파"); // normal은 우소매 얼굴이므로 손 그림(special1→special2.png)만 유지 — 공유 아트 설정의 결합 키
 		AddPersonalityGroup("엽운추", "girl2_3", null, new Dictionary<string, string>(StringComparer.Ordinal)
 		{
 			{ "ko", "엽운추 — 엽운주의 아우이자 엽운상의 오라비, 엽가의 둘째, 점창 제일의 괴검수. «엽가의 둘째이자 점창 제일의 괴검수, 엽운추다!»(D_S0208_01_008)라고 자칭한다. 우소매의 인격과는 별개이다." },
@@ -10204,9 +10209,14 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 	{
 		if (g != null && g.PortraitUseShared && !string.IsNullOrEmpty(g.PortraitFolderOverride))
 		{
-			// 학수(아학협): 표정 목록을 공유 아트 설정에서 직접 뽑는다(normal·special1) — 지목 지도 경유 시
-			//   nervous2 같은 성인 얼굴 표정이 섞여 들어온다.
-			return _portraits.SharedMoodsFor(g.BaseId);
+			// 학수(아학협): 표정 목록을 공유 아트 설정에서 직접 뽑는다 — 지목 지도 경유 시
+			//   nervous2 같은 성인 얼굴 표정이 섞여 들어온다. PortraitMoods가 있으면 그 표정만 유지한다.
+			List<string> shared = _portraits.SharedMoodsFor(g.BaseId);
+			if (g.PortraitMoods != null && g.PortraitMoods.Count > 0)
+			{
+				shared = shared.FindAll((string m) => g.PortraitMoods.Contains(m));
+			}
+			return shared;
 		}
 		if (g != null && !string.IsNullOrEmpty(g.PortraitFolderOverride) && g.PortraitMoods != null && g.PortraitMoods.Count > 0)
 		{
