@@ -2,9 +2,25 @@
 
 LOMChat은 《활협전(Legend of Mortal)》용 BepInEx 플러그인이다. 말투 사전·인물 페르소나·장기 기억으로 인물과 대화할 수 있다.
 
-## 필수: BepInEx 설치
+## 자동 설치 (권장)
+
+1. [Releases](https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases/latest)에서 **`LOMChat_Setup.exe`**를 내려받아 실행한다.
+   - 바로 내려받기: https://github.com/5thsun1-ux/Legend-of-Mortal-chat/releases/latest/download/LOMChat_Setup.exe
+2. 관리자 권한 확인 창이 뜨면 **[예]**를 누른다(게임 폴더에 파일을 쓰기 위해 필요).
+3. 설치 창이 게임 폴더를 자동으로 찾는다. 못 찾으면 **[찾아보기...]**로 《활협전》 게임 폴더를 직접 고른다.
+4. **[설치 시작]**을 누르면 컴퓨터 환경에 맞는 **BepInEx 최신 빌드**(이 게임은 Unity Mono · win-x64)와 **최신 LOMChat DLL**을 내려받아 설치한다.
+5. 설치가 끝나면 **[게임 실행]**을 누른다.
+
+- 게임이 실행 중이면 설치할 수 없다. 게임을 종료한 뒤 실행한다.
+- BepInEx가 이미 설치되어 있으면 그대로 두고 LOMChat DLL만 최신 버전으로 바꾼다(예전 `LOMChat_*.dll`은 삭제).
+- BepInEx 5 등 다른 버전이 있으면 기존 `BepInEx` 폴더를 게임 폴더 안 `BepInEx_backup_날짜`로 백업한 뒤 새로 설치한다.
+- 표시 언어는 Windows 표시 언어를 따른다(한국어·중국어 간체/정체·일본어, 그 밖은 English). 설치 창 오른쪽 위에서 바꿀 수 있다.
+
+## 직접 설치
 
 **BepInEx가 설치되어 있어야 작동한다.** BepInEx 없이 DLL만 넣으면 아무 일도 일어나지 않는다.
+
+### 1. BepInEx 설치
 
 1. BepInEx(Unity Mono · win-x64 빌드)를 다운로드한다.
    - https://builds.bepinex.dev/projects/bepinex
@@ -12,7 +28,7 @@ LOMChat은 《활협전(Legend of Mortal)》용 BepInEx 플러그인이다. 말�
    - 게임 루트 찾기: 스팀 라이브러리에서 《활협전》을 선택 → 톱니바퀴(설정) → 관리 → 로컬 파일 탐색.
    - `BepInEx\` 폴더와 `doorstop_config.ini`가 게임 루트에 생기면 성공이다.
 
-## LOMChat 설치
+### 2. LOMChat 설치
 
 1. 이 릴리스의 zip을 압축 해제한다.
 2. `LOMChat_*_release.dll`을 `BepInEx\plugins\` 폴더에 복사한다.
