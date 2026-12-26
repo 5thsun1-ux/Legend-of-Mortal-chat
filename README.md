@@ -14,6 +14,7 @@ LOMChat은 《활협전(Legend of Mortal)》용 BepInEx 플러그인이다. 말�
 - 게임이 실행 중이면 설치할 수 없다. 게임을 종료한 뒤 실행한다.
 - BepInEx가 이미 설치되어 있으면 그대로 두고 LOMChat DLL만 최신 버전으로 바꾼다(예전 `LOMChat_*.dll`은 삭제).
 - BepInEx 5 등 다른 버전이 있으면 기존 `BepInEx` 폴더를 게임 폴더 안 `BepInEx_backup_날짜`로 백업한 뒤 새로 설치한다.
+- BepInEx가 게임과 함께 띄우는 검은 콘솔(터미널) 창은 표시되지 않게 설정한다.
 - 표시 언어는 Windows 표시 언어를 따른다(한국어·중국어 간체/정체·일본어, 그 밖은 English). 설치 창 오른쪽 위에서 바꿀 수 있다.
 
 ## 직접 설치

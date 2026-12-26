@@ -14,6 +14,7 @@ LOMChat 是《活俠傳（Legend of Mortal）》的 BepInEx 外掛。用語氣�
 - 遊戲正在執行時無法安裝。請關閉遊戲後再執行。
 - 已經安裝 BepInEx 時保持不變，只把 LOMChat DLL 換成最新版本（刪除舊的 `LOMChat_*.dll`）。
 - 如果存在 BepInEx 5 等其他版本，會先把原有 `BepInEx` 資料夾備份到遊戲資料夾內的 `BepInEx_backup_日期`，然後重新安裝。
+- 會設定為不顯示 BepInEx 隨遊戲啟動的黑色主控台（終端機）視窗。
 - 顯示語言跟隨 Windows 顯示語言（韓語·簡體/繁體中文·日語，其他為 English），也可以在安裝視窗右上角切換。
 
 ## 手動安裝
