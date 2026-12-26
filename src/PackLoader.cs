@@ -54,7 +54,12 @@ internal sealed class PackLoader
 		{ "girl4", new string[] { "금향궁살인마", "金香宫杀人魔", "金香宮殺人魔", "金香宮殺人魔" } },
 		{ "brother2", new string[] { "날수상공", "辣手相公", "辣手相公", "悪辣相公" } },
 		{ "brother3", new string[] { "유협", "游侠", "遊俠", "遊侠" } },
-		{ "brother4", new string[] { "무공불입", "无孔不入", "無孔不入", "無孔不入" } }
+		{ "brother4", new string[] { "무공불입", "无孔不入", "無孔不入", "無孔不入" } },
+		// intro 원문에서 확인한 별호(CharacterTitle이 m_StringValue·없음인 경우). 비협·열골마·광견·창송검객은 CharacterTitle에 있어 자동 적용된다.
+		{ "special404", new string[] { "도법장군", "道法将军", "道法將軍", "道法将軍" } },
+		{ "special808", new string[] { "풍신", "风神", "風神", "風神" } },
+		{ "special205", new string[] { "청화자", "清和子", "清和子", "清和子" } },
+		{ "special405", new string[] { "일진도자", "逸尘道子", "逸塵道子", "逸塵道子" } }
 	};
 
 	internal static string NicknameFor(string id)
