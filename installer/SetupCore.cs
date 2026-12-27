@@ -343,10 +343,13 @@ namespace LOMChatSetup
 		}
 
 		// BepInEx 6 (Unity Mono) 가 정상 설치되어 있는지.
+		// BepInEx.Unity.Mono.dll 까지 요구한다 — IL2CPP용 BepInEx만 있어도 통과하면
+		// LOMChat DLL을 넣어도 Mono 플러그인을 로드하지 못해 창이 안 뜬다.
 		public static bool IsBepInExInstalled(string gameDir)
 		{
 			if (string.IsNullOrEmpty(gameDir)) { return false; }
 			return File.Exists(Path.Combine(gameDir, @"BepInEx\core\BepInEx.Core.dll"))
+				&& File.Exists(Path.Combine(gameDir, @"BepInEx\core\BepInEx.Unity.Mono.dll"))
 				&& File.Exists(Path.Combine(gameDir, "winhttp.dll"))
 				&& File.Exists(Path.Combine(gameDir, "doorstop_config.ini"));
 		}

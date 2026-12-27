@@ -151,7 +151,11 @@ namespace LOMChatSetup
 			 .Add("err_BEPINEX_FAIL", "BepInEx 설치 실패: {0}")
 			 .Add("err_BAD_DLL", "내려받은 LOMChat DLL 파일이 올바르지 않습니다.")
 			 .Add("err_INSTALL_FAIL", "파일을 설치하지 못했습니다: {0}")
-			 .Add("err_UNKNOWN", "알 수 없는 오류: {0}");
+			 .Add("err_UNKNOWN", "알 수 없는 오류: {0}")
+			 .Add("log_open", "오류 로그 열기")
+			 .Add("log_copy", "로그 복사")
+			 .Add("log_file", "오류 로그 파일: {0}")
+			 .Add("log_copied", "로그가 복사됐습니다. 제작자에게 보내주세요.");
 			return l;
 		}
 
@@ -203,7 +207,11 @@ namespace LOMChatSetup
 			 .Add("err_BEPINEX_FAIL", "BepInEx 安装失败：{0}")
 			 .Add("err_BAD_DLL", "下载的 LOMChat DLL 文件不正确。")
 			 .Add("err_INSTALL_FAIL", "无法安装文件：{0}")
-			 .Add("err_UNKNOWN", "未知错误：{0}");
+			 .Add("err_UNKNOWN", "未知错误：{0}")
+			 .Add("log_open", "打开错误日志")
+			 .Add("log_copy", "复制日志")
+			 .Add("log_file", "错误日志文件：{0}")
+			 .Add("log_copied", "日志已复制。请发送给制作者。");
 			return l;
 		}
 
@@ -255,7 +263,11 @@ namespace LOMChatSetup
 			 .Add("err_BEPINEX_FAIL", "BepInEx 安裝失敗：{0}")
 			 .Add("err_BAD_DLL", "下載的 LOMChat DLL 檔案不正確。")
 			 .Add("err_INSTALL_FAIL", "無法安裝檔案：{0}")
-			 .Add("err_UNKNOWN", "未知錯誤：{0}");
+			 .Add("err_UNKNOWN", "未知錯誤：{0}")
+			 .Add("log_open", "打開錯誤日誌")
+			 .Add("log_copy", "複製日誌")
+			 .Add("log_file", "錯誤日誌檔案：{0}")
+			 .Add("log_copied", "日誌已複製。請傳送給製作者。");
 			return l;
 		}
 
@@ -307,7 +319,11 @@ namespace LOMChatSetup
 			 .Add("err_BEPINEX_FAIL", "BepInEx のインストール失敗：{0}")
 			 .Add("err_BAD_DLL", "ダウンロードした LOMChat DLL が正しくない。")
 			 .Add("err_INSTALL_FAIL", "ファイルをインストールできなかった：{0}")
-			 .Add("err_UNKNOWN", "不明なエラー：{0}");
+			 .Add("err_UNKNOWN", "不明なエラー：{0}")
+			 .Add("log_open", "エラーログを開く")
+			 .Add("log_copy", "ログをコピー")
+			 .Add("log_file", "エラーログファイル：{0}")
+			 .Add("log_copied", "ログをコピーしました。製作者へ送ってください。");
 			return l;
 		}
 
@@ -359,7 +375,11 @@ namespace LOMChatSetup
 			 .Add("err_BEPINEX_FAIL", "BepInEx installation failed: {0}")
 			 .Add("err_BAD_DLL", "The downloaded LOMChat DLL is not valid.")
 			 .Add("err_INSTALL_FAIL", "Could not install files: {0}")
-			 .Add("err_UNKNOWN", "Unknown error: {0}");
+			 .Add("err_UNKNOWN", "Unknown error: {0}")
+			 .Add("log_open", "Open Error Log")
+			 .Add("log_copy", "Copy Log")
+			 .Add("log_file", "Error log file: {0}")
+			 .Add("log_copied", "Log copied. Please send it to the author.");
 			return l;
 		}
 	}
@@ -380,7 +400,25 @@ namespace LOMChatSetup
 		private Label _lblHead, _lblLang, _lblSub, _lblGame, _lblStatus, _lblBep, _lblLom, _lblHint, _lblStep;
 		private ComboBox _langBox;
 		private TextBox _txtDir, _txtLog;
-		private Button _btnBrowse, _btnPrimary, _btnClose;
+		private Button _btnBrowse, _btnPrimary, _btnClose, _btnLogOpen, _btnLogCopy;
+
+		// 오류 로그 파일: 설치 exe 옆 LOMChat_Setup.log(제작자에게 보낼 수 있게 항상 남긴다).
+		private static string SetupLogPath()
+		{
+			try { return Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "LOMChat_Setup.log"); }
+			catch { return Path.Combine(Path.GetTempPath(), "LOMChat_Setup.log"); }
+		}
+
+		private void WriteSetupLog(string line)
+		{
+			try
+			{
+				File.AppendAllText(SetupLogPath(), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + line + Environment.NewLine, new System.Text.UTF8Encoding(false));
+			}
+			catch
+			{
+			}
+		}
 		private ProgressBar _bar;
 
 		private string _state = "idle"; // idle | installing | done
@@ -537,7 +575,21 @@ namespace LOMChatSetup
 			_btnClose.UseVisualStyleBackColor = true;
 			_btnClose.Click += delegate { Close(); };
 
-			Controls.AddRange(new Control[] { _lblHead, _lblLang, _langBox, _lblSub, _lblGame, _txtDir, _btnBrowse, _lblStatus, _lblBep, _lblLom, _lblHint, _bar, _lblStep, _txtLog, _btnPrimary, _btnClose });
+			_btnLogOpen = new Button();
+			_btnLogOpen.Location = new Point(20, 490);
+			_btnLogOpen.Size = new Size(128, 34);
+			_btnLogOpen.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+			_btnLogOpen.UseVisualStyleBackColor = true;
+			_btnLogOpen.Click += delegate { OpenSetupLog(); };
+
+			_btnLogCopy = new Button();
+			_btnLogCopy.Location = new Point(156, 490);
+			_btnLogCopy.Size = new Size(112, 34);
+			_btnLogCopy.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+			_btnLogCopy.UseVisualStyleBackColor = true;
+			_btnLogCopy.Click += delegate { CopySetupLog(); };
+
+			Controls.AddRange(new Control[] { _lblHead, _lblLang, _langBox, _lblSub, _lblGame, _txtDir, _btnBrowse, _lblStatus, _lblBep, _lblLom, _lblHint, _bar, _lblStep, _txtLog, _btnPrimary, _btnClose, _btnLogOpen, _btnLogCopy });
 			ResumeLayout(false);
 		}
 
@@ -549,6 +601,16 @@ namespace LOMChatSetup
 			if (!string.IsNullOrEmpty(found))
 			{
 				_txtDir.Text = found;
+			}
+			WriteSetupLog("=== LOMChat Setup started ===");
+			try
+			{
+				string ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString();
+				WriteSetupLog("installer version: " + ver + " · OS: " + Environment.OSVersion + " · .NET: " + Environment.Version);
+				WriteSetupLog("game dir found: " + (string.IsNullOrEmpty(found) ? "(none)" : found));
+			}
+			catch
+			{
 			}
 			RefreshStatus();
 			UpdateStepLabel();
@@ -608,6 +670,8 @@ namespace LOMChatSetup
 			_txtLog.Font = _logFont;
 			_btnPrimary.Font = _boldFont;
 			_btnClose.Text = l.T("btn_close");
+			_btnLogOpen.Text = l.T("log_open");
+			_btnLogCopy.Text = l.T("log_copy");
 			if (_state == "installing") { _btnPrimary.Text = l.T("btn_busy"); }
 			else if (_state == "done") { _btnPrimary.Text = l.T("btn_launch"); }
 			else { _btnPrimary.Text = l.T("btn_install"); }
@@ -635,6 +699,33 @@ namespace LOMChatSetup
 		{
 			if (string.IsNullOrEmpty(line)) { return; }
 			_txtLog.AppendText(line + Environment.NewLine);
+			WriteSetupLog(line);
+		}
+
+		private void OpenSetupLog()
+		{
+			try
+			{
+				string path = SetupLogPath();
+				if (!File.Exists(path)) { WriteSetupLog("--- LOMChat Setup log ---"); }
+				Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+			}
+			catch
+			{
+			}
+		}
+
+		private void CopySetupLog()
+		{
+			try
+			{
+				string path = SetupLogPath();
+				Clipboard.SetText(File.Exists(path) ? File.ReadAllText(path) : _txtLog.Text);
+				MessageBox.Show(this, _langs[_langIndex].T("log_copied"), _langs[_langIndex].T("win_title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+			}
+			catch
+			{
+			}
 		}
 
 		private static string FindInstalledLomChat(string gameDir)
@@ -790,12 +881,14 @@ namespace LOMChatSetup
 				{
 					string key = ex.Key;
 					string arg = ex.Arg;
-					Post(delegate { OnInstallFailed(key, arg); });
+					string detail = ex.ToString();
+					Post(delegate { OnInstallFailed(key, arg, detail); });
 				}
 				catch (Exception ex)
 				{
 					string msg = ex.Message;
-					Post(delegate { OnInstallFailed("UNKNOWN", msg); });
+					string detail = ex.ToString();
+					Post(delegate { OnInstallFailed("UNKNOWN", msg, detail); });
 				}
 			});
 			t.IsBackground = true;
@@ -842,7 +935,7 @@ namespace LOMChatSetup
 			RefreshStatus();
 		}
 
-		private void OnInstallFailed(string key, string arg)
+		private void OnInstallFailed(string key, string arg, string detail)
 		{
 			Lang l = _langs[_langIndex];
 			_state = "idle";
@@ -852,10 +945,15 @@ namespace LOMChatSetup
 			_btnPrimary.Enabled = true;
 			_btnBrowse.Enabled = true;
 			_langBox.Enabled = true;
+			// 어떤 오류인지 코드와 함께 표시한다(제작자에게 보낼 때 코드로 바로 찾게).
+			string msg = "[" + key + "] " + l.F("err_" + key, arg);
 			SetStep("err_" + key, arg, true);
-			AppendLog(l.F("log_failed", l.F("err_" + key, arg)));
+			AppendLog(l.F("log_failed", msg));
+			AppendLog(l.F("log_file", SetupLogPath()));
+			WriteSetupLog("=== INSTALL FAILED [" + key + "] ===");
+			if (!string.IsNullOrEmpty(detail)) { WriteSetupLog(detail); }
 			RefreshStatus();
-			MessageBox.Show(this, l.F("err_" + key, arg), l.T("win_title"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+			MessageBox.Show(this, msg + Environment.NewLine + Environment.NewLine + l.F("log_file", SetupLogPath()), l.T("win_title"), MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
 
 		private void LaunchGame()
