@@ -1,3 +1,5 @@
+**한국어** · [简体中文](README_简体中文.md) · [繁體中文](README_繁體中文.md) · [日本語](README_日本語.md)
+
 # LOMChat — 설치 안내와 버튼 설명
 
 LOMChat은 《활협전(Legend of Mortal)》용 BepInEx 플러그인이다. 말투 사전·인물 페르소나·장기 기억으로 인물과 대화할 수 있다.

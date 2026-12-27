@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.120";
+	internal const string PluginVersion = "0.60.121";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -334,6 +334,13 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 	private string _checkSummary = string.Empty;
 
 	private bool _checkConfirm; // «모델 연결 체크» 실행 전 확인 대화창 표시
+
+	// 무료 제미나이 끊김 자동 복구(백그라운드): 1차 lite 재확인 → 2차 확인 모델 → 3차 전체 체크.
+	private bool _geminiRecovering;
+
+	private string _geminiRecoverPick; // 복구로 고른 새 모델(메인 스레드에서 적용)
+
+	private string _geminiRecoverMsg; // 복구 결과 상태 문구(메인 스레드에서 적용)
 
 	// GitHub Releases 자동 업데이트(승인 후에만 설치).
 	private bool _updateBusy;
@@ -875,6 +882,26 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			}
 			return;
 		}
+		// 제미나이 자동 복구 결과 적용(워커가 고른 모델·문구를 메인 스레드에서 반영).
+		lock (_lock)
+		{
+			if (!string.IsNullOrEmpty(_geminiRecoverPick))
+			{
+				string pick = _geminiRecoverPick;
+				_geminiRecoverPick = null;
+				_model.Value = pick;
+				_editModel = pick;
+				try { ((BaseUnityPlugin)this).Config.Save(); } catch { }
+				Log("[제미나이 복구] 모델 전환: " + pick);
+			}
+			if (!string.IsNullOrEmpty(_geminiRecoverMsg))
+			{
+				string msg = _geminiRecoverMsg;
+				_geminiRecoverMsg = null;
+				_status = msg;
+				Log(msg);
+			}
+		}
 		object[] array = null;
 		lock (_lock)
 		{
@@ -966,6 +993,11 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			_status = Short(text2);
 			Log(text2);
 			base.Logger.LogWarning((object)("[chat] " + text2));
+			// 무료 제미나이 끊김 — 백그라운드에서 모델 자동 복구(1차 lite 재확인 → 2차 확인 모델 → 3차 전체 체크).
+			if (IsGeminiUrl(_baseUrl.Value))
+			{
+				StartGeminiRecovery();
+			}
 		}
 	}
 
@@ -4840,6 +4872,137 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 				_checkUrl = url;
 				_checkBusy = false;
 				_checkSummary = "모델 연결 체크 완료: " + models.Length + "개 중 " + okCount + "개 연결 가능";
+			}
+		});
+		thread.IsBackground = true;
+		thread.Start();
+	}
+
+	private static bool IsGeminiUrl(string url)
+	{
+		return !string.IsNullOrEmpty(url) && url.IndexOf("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase) >= 0;
+	}
+
+	// 제미나이 모델 하나를 작은 요청으로 연결 확인하고, 결과를 체크 목록 행으로 남긴다.
+	private bool ProbeGeminiModel(string url, string key, string model, List<object[]> rows)
+	{
+		bool ok = false;
+		string note = string.Empty;
+		try
+		{
+			LlmClient client = new LlmClient();
+			client.BaseUrl = url;
+			client.ApiKey = key;
+			client.Model = model;
+			client.MaxTokens = 16;
+			client.Temperature = 0.0;
+			client.TimeoutSeconds = 20;
+			client.ExtraJson = MergeExtra(string.Empty, _thinkingOff.Value, url);
+			ok = !string.IsNullOrEmpty(client.Send(new List<ChatMsg> { new ChatMsg("user", "ok") }));
+			note = ok ? "ok" : "빈 응답";
+		}
+		catch (Exception ex)
+		{
+			note = Short(ex.Message);
+		}
+		rows.Add(new object[3] { model, ok, note });
+		return ok;
+	}
+
+	// 무료 제미나이 끊김 자동 복구(백그라운드): ① gemini-flash-lite-latest 재확인
+	//   ② 안 되면 실측 확인 모델(5개) 순회 ③ 그래도 안 되면 전체 모델 목록을 받아 전수 체크.
+	//   연결되는 모델이 있으면 _model/_editModel에 넣고(메인 스레드에서 적용), 없으면 상태 문구만 남긴다.
+	private void StartGeminiRecovery()
+	{
+		if (_geminiRecovering)
+		{
+			return;
+		}
+		_geminiRecovering = true;
+		string url = _baseUrl.Value;
+		string key = ApiKeyFor(KeyStorageForUrl(url));
+		string cur = _model.Value;
+		Thread thread = new Thread((ThreadStart)delegate
+		{
+			List<object[]> rows = new List<object[]>();
+			string pick = null;
+			try
+			{
+				if (ProbeGeminiModel(url, key, "gemini-flash-lite-latest", rows))
+				{
+					pick = "gemini-flash-lite-latest";
+				}
+				else
+				{
+					HashSet<string> verified = VerifiedModelsFor(url);
+					if (verified != null)
+					{
+						// 확인 모델을 선호 순서대로(1차에서 이미 본 lite는 제외).
+						foreach (string m in new string[] { "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite" })
+						{
+							if (verified.Contains(m) && ProbeGeminiModel(url, key, m, rows))
+							{
+								pick = m;
+								break;
+							}
+						}
+					}
+					if (pick == null)
+					{
+						try
+						{
+							string[] all = LlmClient.ListModels(url, key, 20);
+							if (all != null)
+							{
+								foreach (string m in all)
+								{
+									if (string.Equals(m, "gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase)
+										|| string.Equals(ModelBare(m), "gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase)
+										|| string.Equals(m, cur, StringComparison.OrdinalIgnoreCase))
+									{
+										continue;
+									}
+									if (ProbeGeminiModel(url, key, m, rows))
+									{
+										pick = m;
+										break;
+									}
+								}
+							}
+						}
+						catch
+						{
+						}
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				Log("[제미나이 복구] 예외: " + ex.Message);
+			}
+			lock (_lock)
+			{
+				if (rows.Count > 0)
+				{
+					_checkResults.Clear();
+					_checkResults.AddRange(rows);
+					_checkUrl = url;
+					_checkSummary = L10n.F("st.gemini_recover_checked", rows.Count);
+				}
+				_geminiRecovering = false;
+				if (!string.IsNullOrEmpty(pick) && !string.Equals(pick, cur, StringComparison.OrdinalIgnoreCase))
+				{
+					_geminiRecoverPick = pick;
+					_geminiRecoverMsg = L10n.F("st.gemini_recovered", pick);
+				}
+				else if (pick != null)
+				{
+					_geminiRecoverMsg = L10n.T("st.gemini_recovered_same");
+				}
+				else
+				{
+					_geminiRecoverMsg = L10n.T("st.gemini_recover_fail");
+				}
 			}
 		});
 		thread.IsBackground = true;
