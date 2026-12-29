@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace LOMChat;
 
@@ -459,63 +461,187 @@ internal sealed class LlmClient
 		return sb.ToString();
 	}
 
-	// 원본 응답 JSON을 그대로 돌려 준다 — 도구 호출 판정에 필요. Post(위의 래퍼)가 여기서 답만 뽑는다.
-	internal static string PostRaw(string url, string apiKey, string body, int timeoutSec)
+	// ── 무료 티어 속도 제한(제미나이) — 분당 요청 수·입력 토큰 수를 클라이언트에서 먼저 맞춘다.
+	//   서버가 429로 알려주기 전에 기다려 두면 끊김·복구 빈도가 준다. 429가 오면 서버 지정 대기 후 재시도한다.
+	private struct RateHit
 	{
-		HttpWebRequest httpWebRequest = (HttpWebRequest)WebRequest.Create(url);
-		httpWebRequest.Method = "POST";
-		httpWebRequest.ContentType = "application/json";
-		httpWebRequest.Accept = "application/json";
-		if (!string.IsNullOrEmpty(apiKey))
+		public string Model;
+		public int Tokens;
+	}
+
+	private static readonly object _rateLock = new object();
+
+	private static readonly List<KeyValuePair<DateTime, RateHit>> _rateHits = new List<KeyValuePair<DateTime, RateHit>>();
+
+	private static bool IsGeminiUrl(string url)
+	{
+		return !string.IsNullOrEmpty(url) && url.IndexOf("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase) >= 0;
+	}
+
+	private static void GeminiLimits(string model, out int rpm, out int tpm)
+	{
+		tpm = 250000; // 무료 티어 입력 토큰/분 (실측: gemini-3.5-flash-lite 250,000)
+		string m = (model ?? string.Empty).ToLowerInvariant();
+		if (m.Contains("flash-lite"))
 		{
-			httpWebRequest.Headers["Authorization"] = "Bearer " + apiKey;
+			rpm = 15; // flash-lite 계열
 		}
-		httpWebRequest.Timeout = Math.Max(5, timeoutSec) * 1000;
-		httpWebRequest.ReadWriteTimeout = Math.Max(5, timeoutSec) * 1000;
-		byte[] bytes = Encoding.UTF8.GetBytes(body);
-		httpWebRequest.ContentLength = bytes.Length;
-		using (Stream stream = httpWebRequest.GetRequestStream())
+		else
 		{
-			stream.Write(bytes, 0, bytes.Length);
+			rpm = 10; // gemini-2.5-flash 등 그 외 제미나이 무료 티어
+		}
+	}
+
+	private static string ModelFromBody(string body)
+	{
+		Match mm = Regex.Match(body ?? string.Empty, "\"model\"\\s*:\\s*\"([^\"]+)\"");
+		return mm.Success ? mm.Groups[1].Value : string.Empty;
+	}
+
+	// 입력 토큰 추정 — 한자·한글은 문자당 토큰이 많아 보수적으로(문자×0.6) 잡는다. 429 재시도가 안전망이다.
+	private static int EstimateInputTokens(string body)
+	{
+		return (int)Math.Ceiling((body ?? string.Empty).Length * 0.6) + 8;
+	}
+
+	private static void RateLimitWait(string url, string model, int estTokens)
+	{
+		if (!IsGeminiUrl(url))
+		{
+			return;
+		}
+		int rpm, tpm;
+		GeminiLimits(model, out rpm, out tpm);
+		DateTime deadline = DateTime.UtcNow.AddSeconds(65);
+		while (true)
+		{
+			lock (_rateLock)
+			{
+				DateTime cutoff = DateTime.UtcNow.AddSeconds(-60);
+				_rateHits.RemoveAll((KeyValuePair<DateTime, RateHit> h) => h.Key < cutoff);
+				int count = 0;
+				long toks = 0;
+				foreach (KeyValuePair<DateTime, RateHit> h in _rateHits)
+				{
+					if (string.Equals(h.Value.Model, model, StringComparison.OrdinalIgnoreCase))
+					{
+						count++;
+						toks += h.Value.Tokens;
+					}
+				}
+				if (count < rpm && toks + estTokens <= tpm)
+				{
+					_rateHits.Add(new KeyValuePair<DateTime, RateHit>(DateTime.UtcNow, new RateHit { Model = model, Tokens = estTokens }));
+					return;
+				}
+			}
+			if (DateTime.UtcNow > deadline)
+			{
+				return; // 한 분이 지나도 못 맞추면 서버 판정에 맡긴다(429 재시도가 처리).
+			}
+			Thread.Sleep(250);
+		}
+	}
+
+	// 429 응답에서 "Please retry in X.XXXs" 대기 시간을 뽑는다. 없으면 Retry-After 헤더를 본다.
+	private static double RetryDelaySeconds(WebException ex, string detail)
+	{
+		Match mm = Regex.Match(detail ?? string.Empty, "retry in\\s*([0-9.]+)\\s*s", RegexOptions.IgnoreCase);
+		if (mm.Success)
+		{
+			double d;
+			if (double.TryParse(mm.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
+			{
+				return Math.Min(60.0, Math.Max(0.5, d + 0.3));
+			}
 		}
 		try
 		{
-			using HttpWebResponse httpWebResponse = (HttpWebResponse)httpWebRequest.GetResponse();
-			using Stream stream2 = httpWebResponse.GetResponseStream();
-			using StreamReader streamReader = new StreamReader(stream2, Encoding.UTF8);
-			string responseJson = streamReader.ReadToEnd();
-			return responseJson;
+			string ra = ex.Response != null ? ex.Response.Headers["Retry-After"] : null;
+			double s;
+			if (!string.IsNullOrEmpty(ra) && double.TryParse(ra, NumberStyles.Float, CultureInfo.InvariantCulture, out s))
+			{
+				return Math.Min(60.0, Math.Max(0.5, s + 0.3));
+			}
 		}
-		catch (WebException ex)
+		catch
 		{
-			string detail = ex.Message;
+		}
+		return 2.5; // 못 읽으면 짧게 대기 후 재시도
+	}
+
+	// 원본 응답 JSON을 그대로 돌려 준다 — 도구 호출 판정에 필요. Post(위의 래퍼)가 여기서 답만 뽑는다.
+	internal static string PostRaw(string url, string apiKey, string body, int timeoutSec)
+	{
+		RateLimitWait(url, ModelFromBody(body), EstimateInputTokens(body));
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			HttpWebRequest httpWebRequest = (HttpWebRequest)WebRequest.Create(url);
+			httpWebRequest.Method = "POST";
+			httpWebRequest.ContentType = "application/json";
+			httpWebRequest.Accept = "application/json";
+			if (!string.IsNullOrEmpty(apiKey))
+			{
+				httpWebRequest.Headers["Authorization"] = "Bearer " + apiKey;
+			}
+			httpWebRequest.Timeout = Math.Max(5, timeoutSec) * 1000;
+			httpWebRequest.ReadWriteTimeout = Math.Max(5, timeoutSec) * 1000;
+			byte[] bytes = Encoding.UTF8.GetBytes(body);
+			httpWebRequest.ContentLength = bytes.Length;
+			using (Stream stream = httpWebRequest.GetRequestStream())
+			{
+				stream.Write(bytes, 0, bytes.Length);
+			}
 			try
 			{
-				if (ex.Response != null)
+				using HttpWebResponse httpWebResponse = (HttpWebResponse)httpWebRequest.GetResponse();
+				using Stream stream2 = httpWebResponse.GetResponseStream();
+				using StreamReader streamReader = new StreamReader(stream2, Encoding.UTF8);
+				return streamReader.ReadToEnd();
+			}
+			catch (WebException ex)
+			{
+				string detail = ex.Message;
+				HttpWebResponse resp = ex.Response as HttpWebResponse;
+				try
 				{
-					using Stream stream3 = ex.Response.GetResponseStream();
-					using StreamReader streamReader2 = new StreamReader(stream3, Encoding.UTF8);
-					string text = streamReader2.ReadToEnd();
-					object root = Json.Parse(text);
-					string str = Json.GetStr(root, "error/message");
-					if (!string.IsNullOrEmpty(str))
+					if (ex.Response != null)
 					{
-						detail = str;
-					}
-					else if (!string.IsNullOrEmpty(text))
-					{
-						detail = ((text.Length <= 300) ? text : text.Substring(0, 300));
+						using Stream stream3 = ex.Response.GetResponseStream();
+						using StreamReader streamReader2 = new StreamReader(stream3, Encoding.UTF8);
+						string text = streamReader2.ReadToEnd();
+						object root = Json.Parse(text);
+						string str = Json.GetStr(root, "error/message");
+						if (!string.IsNullOrEmpty(str))
+						{
+							detail = str;
+						}
+						else if (!string.IsNullOrEmpty(text))
+						{
+							detail = ((text.Length <= 300) ? text : text.Substring(0, 300));
+						}
 					}
 				}
+				catch
+				{
+				}
+				// 429 속도 제한 — 서버가 알려준 대기 시간만큼 쉬고 다시 보낸다(최대 2회 재시도).
+				if (resp != null && resp.StatusCode == (HttpStatusCode)429 && attempt < 2)
+				{
+					Thread.Sleep((int)(RetryDelaySeconds(ex, detail) * 1000));
+					continue;
+				}
+				if (ex.Response == null) // 0.59.9 — 서버 미실행·오타·시간초과 → 한국어 안내
+				{
+					throw new Exception(ConnFail(ex, url, timeoutSec) + " 원본: " + detail);
+				}
+				if (resp != null && resp.StatusCode == (HttpStatusCode)429)
+				{
+					throw new Exception("무료 티어 속도 제한(429) — 분당 요청·입력 토큰 한도를 넘겼습니다. 잠시 후 다시 시도하세요. 원본: " + detail);
+				}
+				throw new Exception("API 오류: " + AuthHint(detail, apiKey));
 			}
-			catch
-			{
-			}
-			if (ex.Response == null) // 0.59.9 — 서버 미실행·오타·시간초과 → 한국어 안내
-			{
-				throw new Exception(ConnFail(ex, url, timeoutSec) + " 원본: " + detail);
-			}
-			throw new Exception("API 오류: " + AuthHint(detail, apiKey));
 		}
+		throw new Exception("API 오류: 재시도 횟수를 초과했습니다.");
 	}
 }
