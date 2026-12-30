@@ -34,6 +34,8 @@ LOMChat의 무료 제미나이(Gemini) 사용법과, 무료 등급에서 중간�
 
   판정 모델(`gemini-decision-1/2`)과 전사 모델(`gemini-transcribe-1`)은 채팅이 아니므로 체크·복구 대상에서 제외한다.
 
+  위 표 외에 이 키에서 200으로 응답하는 모델이 추가로 확인됐다(2026-12-30 실측): `gemini-2.5-flash`, `gemini-3.1-flash-lite-preview`, `gemini-3-flash-preview`, `gemini-3.5-flash`. `gemma-4-31b-it`과 `gemini-4-hydrogen`은 45~90초 안에 응답이 오지 않았다. 이 4개는 체크·복구 집합 뒤쪽에 두었다.
+
   별도로 `gemini-flash-lite-latest`는 서버가 최신 flash-lite로 알아서 돌리는 별칭이다(2026-12-30 실측: 200 OK, 0.78초). 체크·복구에서는 이 별칭을 맨 먼저 프로브한다.
 
 ## 끊어졌을 때의 자동 복구

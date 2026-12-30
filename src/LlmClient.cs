@@ -473,6 +473,153 @@ internal sealed class LlmClient
 
 	private static readonly List<KeyValuePair<DateTime, RateHit>> _rateHits = new List<KeyValuePair<DateTime, RateHit>>();
 
+	// 일일 사용량(RPD) — 날짜별·모델별 요청 수. 재시작해도 유지되게 파일에 저장한다.
+	private static readonly Dictionary<string, int> _dailyUsage = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+	private static bool _dailyUsageLoaded;
+
+	private static string DailyUsagePath()
+	{
+		try
+		{
+			return Path.Combine(BepInEx.Paths.ConfigPath, "LOMChat", "gemini_usage.txt");
+		}
+		catch
+		{
+			return Path.Combine(Path.GetTempPath(), "LOMChat_gemini_usage.txt");
+		}
+	}
+
+	private static void LoadDailyUsage()
+	{
+		if (_dailyUsageLoaded)
+		{
+			return;
+		}
+		_dailyUsageLoaded = true;
+		try
+		{
+			string path = DailyUsagePath();
+			if (!File.Exists(path))
+			{
+				return;
+			}
+			foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
+			{
+				string[] parts = line.Split('\t');
+				int n;
+				if (parts.Length == 3 && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out n))
+				{
+					_dailyUsage[parts[0] + "|" + parts[1]] = n;
+				}
+			}
+		}
+		catch
+		{
+		}
+	}
+
+	private static void SaveDailyUsage()
+	{
+		try
+		{
+			string path = DailyUsagePath();
+			Directory.CreateDirectory(Path.GetDirectoryName(path));
+			StringBuilder sb = new StringBuilder();
+			foreach (KeyValuePair<string, int> kv in _dailyUsage)
+			{
+				sb.Append(kv.Key).Append('\t').Append(kv.Value.ToString(CultureInfo.InvariantCulture)).Append('\n');
+			}
+			File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+		}
+		catch
+		{
+		}
+	}
+
+	private static void RecordDailyUse(string model)
+	{
+		if (string.IsNullOrEmpty(model))
+		{
+			return;
+		}
+		LoadDailyUsage();
+		string key = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "|" + model;
+		int n;
+		_dailyUsage.TryGetValue(key, out n);
+		_dailyUsage[key] = n + 1;
+		SaveDailyUsage();
+	}
+
+	private static int DailyUse(string model)
+	{
+		LoadDailyUsage();
+		int n;
+		return _dailyUsage.TryGetValue(DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "|" + model, out n) ? n : 0;
+	}
+
+	internal struct ModelUsage
+	{
+		public string Model;
+		public int RpmLimit;
+		public int TpmLimit;
+		public int RpdLimit;
+		public int UsedThisMinute;
+		public long TokensThisMinute;
+		public int UsedToday;
+	}
+
+	// 무료 티어 채팅 모델(별칭 포함) — AI 설정 사용량 표시·복구·체크가 공유한다.
+	internal static readonly string[] GeminiChatModels = new string[]
+	{
+		"gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+		"gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen",
+		"gemini-2.5-flash", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.5-flash"
+	};
+
+	private static int GeminiRpdLimit(string model)
+	{
+		string m = (model ?? string.Empty).ToLowerInvariant();
+		if (m.Contains("gemma-4-26b-a4b-it")) { return 14400; }
+		if (m.Contains("decision")) { return 10000; }
+		if (m.Contains("transcribe")) { return 300; }
+		if (m.Contains("flash-lite")) { return 500; } // 계정 연동(별칭 포함)
+		if (m.Contains("gemini-2.5-flash")) { return 250; }
+		if (m.Contains("flash") || m.Contains("helium") || m.Contains("hydrogen")) { return 20; }
+		return 20;
+	}
+
+	// 모델별 사용량 스냅샷(지난 1분·오늘) — AI 설정 탭 표시용.
+	internal static List<ModelUsage> GeminiUsage()
+	{
+		List<ModelUsage> list = new List<ModelUsage>();
+		foreach (string model in GeminiChatModels)
+		{
+			int rpm, tpm;
+			GeminiLimits(model, out rpm, out tpm);
+			ModelUsage u = new ModelUsage();
+			u.Model = model;
+			u.RpmLimit = rpm;
+			u.TpmLimit = tpm;
+			u.RpdLimit = GeminiRpdLimit(model);
+			u.UsedToday = DailyUse(model);
+			lock (_rateLock)
+			{
+				DateTime cutoff = DateTime.UtcNow.AddSeconds(-60);
+				foreach (KeyValuePair<DateTime, RateHit> h in _rateHits)
+				{
+					if (h.Key >= cutoff && string.Equals(h.Value.Model, model, StringComparison.OrdinalIgnoreCase))
+					{
+						u.UsedThisMinute++;
+						u.TokensThisMinute += h.Value.Tokens;
+					}
+				}
+			}
+			list.Add(u);
+		}
+		return list;
+	}
+
 	private static bool IsGeminiUrl(string url)
 	{
 		return !string.IsNullOrEmpty(url) && url.IndexOf("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -498,9 +645,13 @@ internal sealed class LlmClient
 		{
 			rpm = 15; tpm = 250000; return; // 계정 연동(실측: gemini-3.5-flash-lite 250,000)
 		}
+		if (m.Contains("gemini-2.5-flash"))
+		{
+			rpm = 10; tpm = 250000; return;
+		}
 		if (m.Contains("flash"))
 		{
-			rpm = 5; tpm = 250000; return; // gemini-3.8/3.6-flash · helium · hydrogen
+			rpm = 5; tpm = 250000; return; // gemini-3.8/3.6/3/3.5-flash · helium · hydrogen
 		}
 		rpm = 10; tpm = 250000;
 	}
@@ -545,6 +696,7 @@ internal sealed class LlmClient
 				if (count < rpm && toks + estTokens <= tpm)
 				{
 					_rateHits.Add(new KeyValuePair<DateTime, RateHit>(DateTime.UtcNow, new RateHit { Model = model, Tokens = estTokens }));
+					RecordDailyUse(model);
 					return;
 				}
 			}

@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.124";
+	internal const string PluginVersion = "0.60.126";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -4690,6 +4690,16 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		{
 			GUILayout.Label(_checkSummary, Theme.Muted);
 		}
+		// 제미나이 무료 티어 사용량 — 모델별 1분(RPM·TPM)·오늘(RPD) 쓴 횟수.
+		if (IsGeminiUrl(_editBaseUrl))
+		{
+			GUILayout.Label(L10n.T("ui.gemini_usage"), Theme.Name);
+			foreach (LlmClient.ModelUsage u in LlmClient.GeminiUsage())
+			{
+				string mark = (string.Equals(u.Model, _editModel, StringComparison.OrdinalIgnoreCase)) ? " ●" : string.Empty;
+				GUILayout.Label(L10n.F("ui.gemini_usage_line", u.Model + mark, u.UsedThisMinute, u.RpmLimit, u.TokensThisMinute, u.TpmLimit, u.UsedToday, u.RpdLimit), Theme.Muted);
+			}
+		}
 		GUILayout.Label(Short(_status), _wrap, (GUILayoutOption[])(object)new GUILayoutOption[1] { GUILayout.Height(Theme.S(34f)) });
 		DrawLogAndPrompt();
 		GUILayout.EndScrollView(); // 오른쪽 열 스크롤
@@ -4774,10 +4784,13 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			// 2026-12-30 실측(free-gpu-api docs/GEMINI.ko.md): 무료 티어 채팅 모델 7개
 			// (판정·전사 모델 제외). 기본값 gemini-3.5-flash-lite.
 			// gemini-flash-lite-latest는 서버가 최신 flash-lite로 알아서 돌리는 별칭(실측 응답 확인) — 맨 앞에 둔다.
+			// 2026-12-30 추가 실측: 문서 10개 외 gemini-2.5-flash·gemini-3.1-flash-lite-preview·
+			//   gemini-3-flash-preview·gemini-3.5-flash도 이 키에서 200 응답(31B·hydrogen은 타임아웃).
 			return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 			{
 				"gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
-				"gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen"
+				"gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen",
+				"gemini-2.5-flash", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.5-flash"
 			};
 		}
 		if (u.Contains("api.exaone.ai"))
@@ -4939,8 +4952,8 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 					HashSet<string> verified = VerifiedModelsFor(url);
 					if (verified != null)
 					{
-						// 무료 티어 채팅 모델을 문서 순서대로(1차에서 이미 본 별칭은 제외).
-						foreach (string m in new string[] { "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen" })
+						// 무료 티어 채팅 모델을 문서 순서대로, 그다음 추가 실측 모델(1차에서 이미 본 별칭은 제외).
+						foreach (string m in new string[] { "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen", "gemini-2.5-flash", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.5-flash" })
 						{
 							if (verified.Contains(m) && ProbeGeminiModel(url, key, m, rows))
 							{
