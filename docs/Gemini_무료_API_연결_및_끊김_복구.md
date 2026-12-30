@@ -34,13 +34,15 @@ LOMChat의 무료 제미나이(Gemini) 사용법과, 무료 등급에서 중간�
 
   판정 모델(`gemini-decision-1/2`)과 전사 모델(`gemini-transcribe-1`)은 채팅이 아니므로 체크·복구 대상에서 제외한다.
 
+  별도로 `gemini-flash-lite-latest`는 서버가 최신 flash-lite로 알아서 돌리는 별칭이다(2026-12-30 실측: 200 OK, 0.78초). 체크·복구에서는 이 별칭을 맨 먼저 프로브한다.
+
 ## 끊어졌을 때의 자동 복구
 
 무료 등급은 중간에 끊어지는 경우가 많다. 대화 요청이 실패하면(빈 응답 포함) 제미나이 주소인 경우 백그라운드에서 자동으로 복구한다. 화면은 멈추지 않고, 복구 중에는 중복 실행되지 않는다.
 
-1. **1차** — `gemini-3.5-flash-lite` 연결 재확인. 다시 되면 현재 모델을 그대로 쓴다.
+1. **1차** — `gemini-flash-lite-latest` 별칭 연결 재확인(서버가 최신 flash-lite를 골라 준다). 다시 되면 그 별칭으로 전환한다.
 2. **2차** — 안 되면 무료 티어 채팅 모델을 문서 순서대로 순회한다:
-   `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-helium` → `gemini-4-hydrogen`.
+   `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-helium` → `gemini-4-hydrogen`.
    처음 연결되는 모델로 전환한다.
 3. **3차** — 그래도 안 되면 `/v1/models` 목록을 받아 전수 체크하고, 처음 연결되는 모델로 전환한다.
 
