@@ -20,51 +20,66 @@ LOMChat의 무료 제미나이(Gemini) 사용법과, 무료 등급에서 중간�
 - 무료 제미나이는 서버에 남은 용량에 따라 모델이 자동 배정되는 방식이라, 연결이 잘 안 될 때가 있다. 그때는 **모델 연결 체크**로 지금 실제로 응답하는 모델을 확인하고 그 모델로 바꾼다.
 - 무료 등급의 출력은 긴 프롬프트·말투 연기에서 약할 수 있다.
 - **모델 연결 체크**는 확인된 모델들을 하나씩 호출하므로 수 분 걸리고 무료 티어 호출량을 많이 쓴다. 잘 연결될 때는 누르지 말 것.
-- 제미나이의 체크 대상은 전체 모델이 아니라 무료 티어 채팅 모델 7개만이다 (2026-12-30 실측):
+- 제미나이의 체크 대상은 등록 16개 중 채팅용 13개만이다. 스펙 출처: free-gpu-api `docs/GEMINI.ko.md`(2026-12-31, AI Studio 속도 제한 페이지 실측). 한도는 프로젝트 단위이며 RPD는 태평양 자정에 초기화된다.
 
-  | 모델 | RPM | TPM (입력) | RPD |
-  |---|---|---|---|
-  | `gemini-3.5-flash-lite` (기본값) | 15 | 계정 연동 (실측 250,000) | 500 |
-  | `gemini-3.1-flash-lite` | 15 | 계정 연동 | 500 |
-  | `gemma-4-26b-a4b-it` | 30 | 16,000 | 14,400 |
-  | `gemini-3.8-flash` | 5 | 250,000 | 20 |
-  | `gemini-3.6-flash` | 5 | 250,000 | 20 |
-  | `gemini-helium` | 5 | 250,000 | 20 |
-  | `gemini-4-hydrogen` | 5 | 250,000 | 20 |
+  ### 전체 16개 스펙(입력 / 출력 / 컨텍스트 / RPM / TPM / RPD)
 
-  판정 모델(`gemini-decision-1/2`)과 전사 모델(`gemini-transcribe-1`)은 채팅이 아니므로 체크·복구 대상에서 제외한다.
+  | 모델 | 입력 | 출력 | 컨텍스트 | RPM | TPM | RPD | 용도 |
+  |---|---|---|---|---|---|---|---|
+  | `gemini-flash-lite-latest` | text, image | text | 1M | 15 | 250,000 | 500 | 채팅 |
+  | `gemini-3-flash-preview` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemini-3.1-flash-lite` | text, image | text | 1M | 15 | 250,000 | 500 | 채팅 |
+  | `gemini-3.1-flash-lite-preview` | text, image | text | 1M | 15 | 250,000 | 500 | 채팅 |
+  | `gemini-2.5-flash` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemini-3.5-flash-lite` | text, image | text | 1M | 15 | 250,000 | 500 | 채팅 |
+  | `gemini-3.5-flash` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemma-4-31b-it` | text, image | text | 256K | 30 | 16,000 | 14,400 | 채팅 |
+  | `gemini-3.6-flash` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemma-4-26b-a4b-it` | text, image | text | 256K | 30 | 16,000 | 14,400 | 채팅 |
+  | `gemini-3.8-flash` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemini-helium` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemini-4-hydrogen` | text, image | text | 1M | 5 | 250,000 | 20 | 채팅 |
+  | `gemini-decision-2` | text | text (판정/확률) | 262K | 200 | 50,000 | 10,000 | 분류 전용 |
+  | `gemini-decision-1` | text | text (판정/확률) | 262K | 200 | 50,000 | 10,000 | 분류 전용 |
+  | `gemini-transcribe-1` | audio | text (전사문) | 1M | 30 | 100,000 | 300 | 전사 전용 |
 
-  위 표 외에 이 키에서 200으로 응답하는 모델이 추가로 확인됐다(2026-12-30 실측): `gemini-2.5-flash`, `gemini-3.1-flash-lite-preview`, `gemini-3-flash-preview`, `gemini-3.5-flash`. 이 4개는 체크·복구 집합 뒤쪽에 두었다.
+  판정·전사 모델은 채팅이 아니므로 체크·복구 대상에서 제외한다.
 
-  별도로 `gemini-flash-lite-latest`는 서버가 최신 flash-lite로 알아서 돌리는 별칭이다(2026-12-30 실측: 200 OK, 0.78초). 체크·복구에서는 이 별칭을 맨 먼저 프로브한다.
+  ### 채팅용 13개 사용량(2026-12-31 재프로브, `max_tokens: 16` · RPM 간격)
 
-  ### 2026-12-31 재프로브(전체 13개, `max_tokens: 64` · `temperature: 0` · `"ok"`)
+  | 모델 | RPM | TPM | RPD | 프로브 결과 | 채팅 원칙 |
+  |---|---|---|---|---|---|
+  | `gemini-flash-lite-latest` | 15 | 250,000 | 500 | ✅ 200, 1.2초 | **기본값** — 가장 빨리 잡히므로 1순위 |
+  | `gemini-3.1-flash-lite` | 15 | 250,000 | 500 | ✅ 200, 0.9초 | 기본 대체 |
+  | `gemini-3.1-flash-lite-preview` | 15 | 250,000 | 500 | ✅ 200, 10.9초 | 기본 대체(가끔 느림) |
+  | `gemini-2.5-flash` | 5 | 250,000 | 20 | ✅ 200, 2.2초 | 하루 20회 — 단발·대체용 |
+  | `gemini-3.5-flash-lite` | 15 | 250,000 | 500 | ✅ 200, 11.4초 | 프리셋 기본 모델 |
+  | `gemma-4-31b-it` | 30 | 16,000 | 14,400 | ✅ 200, 6.1초 | 반복 호출용 — 입력 분당 16K 이내로 작게 |
+  | `gemini-3-flash-preview` | 5 | 250,000 | 20 | ✅ 200, 1.1초 | 하루 20회 — 단발·대체용 |
+  | `gemini-3.5-flash` | 5 | 250,000 | 20 | ✅ 200(빈 응답), 20.4초 | 느리고 빈 응답 가능 — 마지막 대체 |
+  | `gemma-4-26b-a4b-it` | 30 | 16,000 | 14,400 | ⚠️ 503 | 고부하 시 건너뜀 |
+  | `gemini-3.8-flash` | 5 | 250,000 | 20 | ⚠️ 503 | 고부하 시 건너뜀 |
+  | `gemini-3.6-flash` | 5 | 250,000 | 20 | ✅ 200(빈 응답), 20.4초 | 느리고 빈 응답 가능 |
+  | `gemini-helium` | 5 | 250,000 | 20 | ✅ 200(빈 응답), 2.1초 | 빈 응답 가능 |
+  | `gemini-4-hydrogen` | 5 | 250,000 | 20 | ❌ 45초 타임아웃 | 마지막 순회 |
 
-  | 모델 | 결과 | 응답 시간 |
-  |---|---|---|
-  | `gemini-flash-lite-latest` | ✅ 200 OK | 0.7초 |
-  | `gemini-3.5-flash-lite` | ✅ 200 OK | 14.0초 |
-  | `gemini-3.1-flash-lite` | ✅ 200 OK | 1.9초 |
-  | `gemma-4-26b-a4b-it` | ✅ 200 OK | 1.9초 |
-  | `gemini-3.8-flash` | ⚠️ 503 고부하 | 10.6초 |
-  | `gemini-3.6-flash` | ✅ 200 OK | 7.7초 |
-  | `gemini-helium` | ✅ 200 OK | 11.5초 |
-  | `gemini-4-hydrogen` | ⚠️ 503 고부하 | 1.1초 |
-  | `gemini-2.5-flash` | ✅ 200 OK | 1.4초 |
-  | `gemini-3.1-flash-lite-preview` | ✅ 200 OK (느림) | 42.7초 |
-  | `gemini-3-flash-preview` | ✅ 200 OK (빈 응답) | 1.3초 |
-  | `gemini-3.5-flash` | ⚠️ 503 고부하 | 38.4초 |
-  | `gemma-4-31b-it` | ⚠️ 503 고부하 | 12.6초 |
+  `gemini-flash-lite-latest`는 서버가 최신 flash-lite로 알아서 돌리는 별칭이다. 체크·복구에서는 이 별칭을 맨 먼저 프로브한다.
 
-  503은 서버 고부하로 일시적인 상태라 체크·복구 순회에서는 건너뛰고 다음 모델로 넘어간다. `gemma-4-31b-it`은 2026-12-30에는 45초 타임아웃이었으나 12-31에는 서버에 도달해 503으로 응답했다 — 그래도 200이 확인되지 않았으므로 체크·복구 집합에는 넣지 않는다.
+  ### 채팅 모드 원칙(모델 한계에 맞추기)
+
+  1. **모델별 한도를 넘지 않는다.** 요청은 RPM·TPM·RPD 세 가지를 동시에 만족해야 한다. LOMChat은 모델별 롤링 윈도우로 RPM·TPM을 미리 제한하고, 429면 `retry in`/`Retry-After`만큼 기다려 한 번 재시도한다.
+  2. **입력 토큰을 먼저 센다.** 한 요청의 입력이 TPM을 넘으면(flash 계열 250K, Gemma 4는 분당 16K뿐) 프롬프트를 줄이거나 압축한다. Gemma 4는 하루 14,400회여도 분당 입력이 작으므로 긴 대화는 flash-lite 계열이 맞다.
+  3. **등급별 용도.** 500-RPD flash-lite는 일상 채팅, 14,400-RPD Gemma 4는 짧은 반복 호출, 20-RPD flash는 단발·대체·어려운 요청 몇 번만. 20-RPD 모델에 백그라운드 반복 호출 금지.
+  4. **호출 간격.** 모델별 최소 `60 / RPM`초(15 RPM ≈ 4초, 5 RPM ≈ 12초, 30 RPM ≈ 2초) 간격을 둔다. 연결이 잘 되면 확인 호출을 하지 않는다.
+  5. **503·빈 응답은 실패로 처리**하고 복구 순회의 다음 모델로 넘어간다. 429가 반복되면 모델을 낮추거나 기다린다.
 
 ## 끊어졌을 때의 자동 복구
 
 무료 등급은 중간에 끊어지는 경우가 많다. 대화 요청이 실패하면(빈 응답 포함) 제미나이 주소인 경우 백그라운드에서 자동으로 복구한다. 화면은 멈추지 않고, 복구 중에는 중복 실행되지 않는다.
 
 1. **1차** — `gemini-flash-lite-latest` 별칭 연결 재확인(서버가 최신 flash-lite를 골라 준다). 다시 되면 그 별칭으로 전환한다.
-2. **2차** — 안 되면 무료 티어 채팅 모델을 문서 순서대로, 그다음 추가 실측 모델을 순회한다:
-   `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-helium` → `gemini-4-hydrogen` → `gemini-2.5-flash` → `gemini-3.1-flash-lite-preview` → `gemini-3-flash-preview` → `gemini-3.5-flash`.
+2. **2차** — 안 되면 채팅용 13개를 빠른 500-RPD flash-lite → 14,400-RPD gemma(입력 분당 16K) → 20-RPD flash 순으로 순회한다:
+   `gemini-3.1-flash-lite` → `gemini-3.1-flash-lite-preview` → `gemini-2.5-flash` → `gemini-3.5-flash-lite` → `gemma-4-31b-it` → `gemini-3-flash-preview` → `gemini-3.5-flash` → `gemma-4-26b-a4b-it` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-helium` → `gemini-4-hydrogen`.
    처음 연결되는 모델로 전환한다.
 3. **3차** — 그래도 안 되면 `/v1/models` 목록을 받아 전수 체크하고, 처음 연결되는 모델로 전환한다.
 

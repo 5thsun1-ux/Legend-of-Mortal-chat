@@ -570,21 +570,23 @@ internal sealed class LlmClient
 	}
 
 	// 무료 티어 채팅 모델(별칭 포함) — AI 설정 사용량 표시·복구·체크가 공유한다.
+	// 채팅용 13개(free-gpu-api docs/GEMINI.ko.md 2026-12-31). 판정·전사 모델 제외.
 	internal static readonly string[] GeminiChatModels = new string[]
 	{
-		"gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
-		"gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen",
-		"gemini-2.5-flash", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.5-flash"
+		"gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview",
+		"gemini-2.5-flash", "gemini-3.5-flash-lite", "gemma-4-31b-it",
+		"gemini-3-flash-preview", "gemini-3.5-flash", "gemma-4-26b-a4b-it",
+		"gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen"
 	};
 
 	private static int GeminiRpdLimit(string model)
 	{
 		string m = (model ?? string.Empty).ToLowerInvariant();
-		if (m.Contains("gemma-4-26b-a4b-it")) { return 14400; }
+		if (m.Contains("gemma-4-")) { return 14400; } // 31b·26b 모두 14,400
 		if (m.Contains("decision")) { return 10000; }
 		if (m.Contains("transcribe")) { return 300; }
 		if (m.Contains("flash-lite")) { return 500; } // 계정 연동(별칭 포함)
-		if (m.Contains("gemini-2.5-flash")) { return 250; }
+		if (m.Contains("gemini-2.5-flash")) { return 20; }
 		if (m.Contains("flash") || m.Contains("helium") || m.Contains("hydrogen")) { return 20; }
 		return 20;
 	}
@@ -627,11 +629,11 @@ internal sealed class LlmClient
 
 	private static void GeminiLimits(string model, out int rpm, out int tpm)
 	{
-		// 2026-12-30 실측(free-gpu-api docs/GEMINI.ko.md) 무료 티어 표.
+		// free-gpu-api docs/GEMINI.ko.md 2026-12-31 표(16개 등록: 채팅 13 + 판정 2 + 전사 1).
 		string m = (model ?? string.Empty).ToLowerInvariant();
-		if (m.Contains("gemma-4-26b-a4b-it"))
+		if (m.Contains("gemma-4-"))
 		{
-			rpm = 30; tpm = 16000; return;
+			rpm = 30; tpm = 16000; return; // 31b·26b 모두(컨텍스트 256K, 입력 분당 16K뿐)
 		}
 		if (m.Contains("decision"))
 		{
@@ -643,11 +645,11 @@ internal sealed class LlmClient
 		}
 		if (m.Contains("flash-lite"))
 		{
-			rpm = 15; tpm = 250000; return; // 계정 연동(실측: gemini-3.5-flash-lite 250,000)
+			rpm = 15; tpm = 250000; return; // 계정 연동(별칭 포함)
 		}
 		if (m.Contains("gemini-2.5-flash"))
 		{
-			rpm = 10; tpm = 250000; return;
+			rpm = 5; tpm = 250000; return;
 		}
 		if (m.Contains("flash"))
 		{

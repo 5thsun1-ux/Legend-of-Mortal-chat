@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.126";
+	internal const string PluginVersion = "0.60.127";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -4781,16 +4781,15 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		string u = (baseUrl ?? string.Empty).ToLowerInvariant();
 		if (u.Contains("generativelanguage.googleapis.com"))
 		{
-			// 2026-12-30 실측(free-gpu-api docs/GEMINI.ko.md): 무료 티어 채팅 모델 7개
-			// (판정·전사 모델 제외). 기본값 gemini-3.5-flash-lite.
-			// gemini-flash-lite-latest는 서버가 최신 flash-lite로 알아서 돌리는 별칭(실측 응답 확인) — 맨 앞에 둔다.
-			// 2026-12-30 추가 실측: 문서 10개 외 gemini-2.5-flash·gemini-3.1-flash-lite-preview·
-			//   gemini-3-flash-preview·gemini-3.5-flash도 이 키에서 200 응답(31B·hydrogen은 타임아웃).
+			// free-gpu-api docs/GEMINI.ko.md 2026-12-31: 등록 16개 중 채팅용 13개(판정 2·전사 1 제외).
+			// gemini-flash-lite-latest는 서버가 최신 flash-lite로 알아서 돌리는 별칭 — 맨 앞에 둔다.
+			// gemma-4-31b-it은 12-30 타임아웃이었으나 12-31 재프로브에서 200 응답(6.1초) 확인.
 			return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 			{
-				"gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
-				"gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen",
-				"gemini-2.5-flash", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.5-flash"
+				"gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview",
+				"gemini-2.5-flash", "gemini-3.5-flash-lite", "gemma-4-31b-it",
+				"gemini-3-flash-preview", "gemini-3.5-flash", "gemma-4-26b-a4b-it",
+				"gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen"
 			};
 		}
 		if (u.Contains("api.exaone.ai"))
@@ -4952,8 +4951,9 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 					HashSet<string> verified = VerifiedModelsFor(url);
 					if (verified != null)
 					{
-						// 무료 티어 채팅 모델을 문서 순서대로, 그다음 추가 실측 모델(1차에서 이미 본 별칭은 제외).
-						foreach (string m in new string[] { "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen", "gemini-2.5-flash", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.5-flash" })
+						// 채팅용 13개(1차에서 이미 본 별칭 제외): 빠른 500-RPD flash-lite → 14,400-RPD
+						// gemma(입력 분당 16K) → 20-RPD flash 순.
+						foreach (string m in new string[] { "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemma-4-31b-it", "gemini-3-flash-preview", "gemini-3.5-flash", "gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen" })
 						{
 							if (verified.Contains(m) && ProbeGeminiModel(url, key, m, rows))
 							{
