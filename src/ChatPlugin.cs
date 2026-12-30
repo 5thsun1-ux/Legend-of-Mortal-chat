@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.122";
+	internal const string PluginVersion = "0.60.123";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -444,7 +444,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		// 순서: 제미나이 → 엑사원 → Kaggle → Colab → 로컬 AI → 유료. 딥시크 우회는 개발판만(전용 계정 · 정지 우려).
 		// 0.60.84 — 제미니는 «무료»가 아님(무료 키도 있고 유료 등급도 있음) + 이 채팅에서는 출력이 약하므로 API 란으로.
 		//          엑사원 모델명은 옛 EXAONE-2.5 → 현행 k-exaone (docs.exaone.ai/ko/docs/k-exaone, 401 실측 확인).
-		new Preset("Gemini(API)", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-flash-lite-latest", "키: https://aistudio.google.com/app/api-keys · 무료 키도 있고 유료 등급도 있음 · 이 채팅(긴 프롬프트·말투)에서는 무료 등급 출력이 약할 수 있음"),
+		new Preset("Gemini(API)", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", "키: https://aistudio.google.com/app/api-keys · 무료 키도 있고 유료 등급도 있음 · 이 채팅(긴 프롬프트·말투)에서는 무료 등급 출력이 약할 수 있음"),
 		new Preset("EXAONE · K-EXAONE(한국인 한정 무료)", "https://api.exaone.ai/v1", "k-exaone", "한국인 한정 무료 · 키: https://docs.exaone.ai/ko/docs/overview · 추론이 항상 켜져 있어 느릴 수 있음 — 추가 JSON에 \"reasoning_effort\": \"low\" 권장 · MaxTokens는 추론 포함이라 2000 이상"),
 		new Preset("Kaggle 무료 GPU(Qwen4)", "https://<tunnel>.trycloudflare.com/v1", "qwen4-35b-a3b-gsq-rco-iq2_s", "무료 GPU 임대 — 구글 신청 후 연결 대기(큐 30~60분+) · 주간 30시간 한도 · 세션 최대 12시간 · URL·키가 재시작마다 바뀜 · 키는 커널 로그에서 확인 후 [연결 테스트]. 지침: https://github.com/5thsun1-ux/free-gpu-api"),
 		new Preset("Colab 무료 GPU(Inkling-2-Mini)", "https://<tunnel>.trycloudflare.com/v1", "inkling-2-mini-sq-10", "무료 T4 — 구글 계정 OAuth 승인 필요 · 용량 미보장 · 세션 종료 시 URL·키 변경 · 약 20 tok/s. 지침: https://github.com/5thsun1-ux/free-gpu-api/blob/main/docs/SETUP_256K.ko.md"),
@@ -4771,11 +4771,12 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		string u = (baseUrl ?? string.Empty).ToLowerInvariant();
 		if (u.Contains("generativelanguage.googleapis.com"))
 		{
-			// 2026-12-26 무료 키 실측: 응답·토큰 정상. (4번대·pro·404 모델 제외)
+			// 2026-12-30 실측(free-gpu-api docs/GEMINI.ko.md): 무료 티어 채팅 모델 7개
+			// (판정·전사 모델 제외). 기본값 gemini-3.5-flash-lite.
 			return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 			{
-				"gemini-flash-lite-latest", "gemini-2.5-flash",
-				"gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite"
+				"gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-26b-a4b-it",
+				"gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen"
 			};
 		}
 		if (u.Contains("api.exaone.ai"))
@@ -4843,7 +4844,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 					client.BaseUrl = url;
 					client.ApiKey = key;
 					client.Model = models[i];
-					client.MaxTokens = 16;
+					client.MaxTokens = 64; // 사고 모델이 사고 토큰에 답이 다 먹혀 빈 응답으로 오판되는 것 방지
 					client.Temperature = 0.0;
 					client.TimeoutSeconds = 20;
 					client.ExtraJson = MergeExtra(string.Empty, _thinkingOff.Value, url);
@@ -4894,7 +4895,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			client.BaseUrl = url;
 			client.ApiKey = key;
 			client.Model = model;
-			client.MaxTokens = 16;
+			client.MaxTokens = 64; // 사고 모델이 사고 토큰에 답이 다 먹혀 빈 응답으로 오판되는 것 방지
 			client.Temperature = 0.0;
 			client.TimeoutSeconds = 20;
 			client.ExtraJson = MergeExtra(string.Empty, _thinkingOff.Value, url);
@@ -4909,8 +4910,8 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		return ok;
 	}
 
-	// 무료 제미나이 끊김 자동 복구(백그라운드): ① gemini-flash-lite-latest 재확인
-	//   ② 안 되면 실측 확인 모델(5개) 순회 ③ 그래도 안 되면 전체 모델 목록을 받아 전수 체크.
+	// 무료 제미나이 끊김 자동 복구(백그라운드): ① gemini-3.5-flash-lite 재확인
+	//   ② 안 되면 무료 티어 채팅 모델(7개) 순회 ③ 그래도 안 되면 전체 모델 목록을 받아 전수 체크.
 	//   연결되는 모델이 있으면 _model/_editModel에 넣고(메인 스레드에서 적용), 없으면 상태 문구만 남긴다.
 	private void StartGeminiRecovery()
 	{
@@ -4928,17 +4929,17 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 			string pick = null;
 			try
 			{
-				if (ProbeGeminiModel(url, key, "gemini-flash-lite-latest", rows))
+				if (ProbeGeminiModel(url, key, "gemini-3.5-flash-lite", rows))
 				{
-					pick = "gemini-flash-lite-latest";
+					pick = "gemini-3.5-flash-lite";
 				}
 				else
 				{
 					HashSet<string> verified = VerifiedModelsFor(url);
 					if (verified != null)
 					{
-						// 확인 모델을 선호 순서대로(1차에서 이미 본 lite는 제외).
-						foreach (string m in new string[] { "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite" })
+						// 무료 티어 채팅 모델을 문서 순서대로(1차에서 이미 본 기본 모델은 제외).
+						foreach (string m in new string[] { "gemini-3.1-flash-lite", "gemma-4-26b-a4b-it", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-helium", "gemini-4-hydrogen" })
 						{
 							if (verified.Contains(m) && ProbeGeminiModel(url, key, m, rows))
 							{
@@ -4956,8 +4957,8 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 							{
 								foreach (string m in all)
 								{
-									if (string.Equals(m, "gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase)
-										|| string.Equals(ModelBare(m), "gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase)
+									if (string.Equals(m, "gemini-3.5-flash-lite", StringComparison.OrdinalIgnoreCase)
+										|| string.Equals(ModelBare(m), "gemini-3.5-flash-lite", StringComparison.OrdinalIgnoreCase)
 										|| string.Equals(m, cur, StringComparison.OrdinalIgnoreCase))
 									{
 										continue;

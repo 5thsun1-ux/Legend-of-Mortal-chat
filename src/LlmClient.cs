@@ -480,16 +480,29 @@ internal sealed class LlmClient
 
 	private static void GeminiLimits(string model, out int rpm, out int tpm)
 	{
-		tpm = 250000; // 무료 티어 입력 토큰/분 (실측: gemini-3.5-flash-lite 250,000)
+		// 2026-12-30 실측(free-gpu-api docs/GEMINI.ko.md) 무료 티어 표.
 		string m = (model ?? string.Empty).ToLowerInvariant();
+		if (m.Contains("gemma-4-26b-a4b-it"))
+		{
+			rpm = 30; tpm = 16000; return;
+		}
+		if (m.Contains("decision"))
+		{
+			rpm = 200; tpm = 50000; return;
+		}
+		if (m.Contains("transcribe"))
+		{
+			rpm = 30; tpm = 100000; return;
+		}
 		if (m.Contains("flash-lite"))
 		{
-			rpm = 15; // flash-lite 계열
+			rpm = 15; tpm = 250000; return; // 계정 연동(실측: gemini-3.5-flash-lite 250,000)
 		}
-		else
+		if (m.Contains("flash"))
 		{
-			rpm = 10; // gemini-2.5-flash 등 그 외 제미나이 무료 티어
+			rpm = 5; tpm = 250000; return; // gemini-3.8/3.6-flash · helium · hydrogen
 		}
+		rpm = 10; tpm = 250000;
 	}
 
 	private static string ModelFromBody(string body)
