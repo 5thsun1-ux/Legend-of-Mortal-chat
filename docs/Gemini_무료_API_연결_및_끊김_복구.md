@@ -34,17 +34,37 @@ LOMChat의 무료 제미나이(Gemini) 사용법과, 무료 등급에서 중간�
 
   판정 모델(`gemini-decision-1/2`)과 전사 모델(`gemini-transcribe-1`)은 채팅이 아니므로 체크·복구 대상에서 제외한다.
 
-  위 표 외에 이 키에서 200으로 응답하는 모델이 추가로 확인됐다(2026-12-30 실측): `gemini-2.5-flash`, `gemini-3.1-flash-lite-preview`, `gemini-3-flash-preview`, `gemini-3.5-flash`. `gemma-4-31b-it`과 `gemini-4-hydrogen`은 45~90초 안에 응답이 오지 않았다. 이 4개는 체크·복구 집합 뒤쪽에 두었다.
+  위 표 외에 이 키에서 200으로 응답하는 모델이 추가로 확인됐다(2026-12-30 실측): `gemini-2.5-flash`, `gemini-3.1-flash-lite-preview`, `gemini-3-flash-preview`, `gemini-3.5-flash`. 이 4개는 체크·복구 집합 뒤쪽에 두었다.
 
   별도로 `gemini-flash-lite-latest`는 서버가 최신 flash-lite로 알아서 돌리는 별칭이다(2026-12-30 실측: 200 OK, 0.78초). 체크·복구에서는 이 별칭을 맨 먼저 프로브한다.
+
+  ### 2026-12-31 재프로브(전체 13개, `max_tokens: 64` · `temperature: 0` · `"ok"`)
+
+  | 모델 | 결과 | 응답 시간 |
+  |---|---|---|
+  | `gemini-flash-lite-latest` | ✅ 200 OK | 0.7초 |
+  | `gemini-3.5-flash-lite` | ✅ 200 OK | 14.0초 |
+  | `gemini-3.1-flash-lite` | ✅ 200 OK | 1.9초 |
+  | `gemma-4-26b-a4b-it` | ✅ 200 OK | 1.9초 |
+  | `gemini-3.8-flash` | ⚠️ 503 고부하 | 10.6초 |
+  | `gemini-3.6-flash` | ✅ 200 OK | 7.7초 |
+  | `gemini-helium` | ✅ 200 OK | 11.5초 |
+  | `gemini-4-hydrogen` | ⚠️ 503 고부하 | 1.1초 |
+  | `gemini-2.5-flash` | ✅ 200 OK | 1.4초 |
+  | `gemini-3.1-flash-lite-preview` | ✅ 200 OK (느림) | 42.7초 |
+  | `gemini-3-flash-preview` | ✅ 200 OK (빈 응답) | 1.3초 |
+  | `gemini-3.5-flash` | ⚠️ 503 고부하 | 38.4초 |
+  | `gemma-4-31b-it` | ⚠️ 503 고부하 | 12.6초 |
+
+  503은 서버 고부하로 일시적인 상태라 체크·복구 순회에서는 건너뛰고 다음 모델로 넘어간다. `gemma-4-31b-it`은 2026-12-30에는 45초 타임아웃이었으나 12-31에는 서버에 도달해 503으로 응답했다 — 그래도 200이 확인되지 않았으므로 체크·복구 집합에는 넣지 않는다.
 
 ## 끊어졌을 때의 자동 복구
 
 무료 등급은 중간에 끊어지는 경우가 많다. 대화 요청이 실패하면(빈 응답 포함) 제미나이 주소인 경우 백그라운드에서 자동으로 복구한다. 화면은 멈추지 않고, 복구 중에는 중복 실행되지 않는다.
 
 1. **1차** — `gemini-flash-lite-latest` 별칭 연결 재확인(서버가 최신 flash-lite를 골라 준다). 다시 되면 그 별칭으로 전환한다.
-2. **2차** — 안 되면 무료 티어 채팅 모델을 문서 순서대로 순회한다:
-   `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-helium` → `gemini-4-hydrogen`.
+2. **2차** — 안 되면 무료 티어 채팅 모델을 문서 순서대로, 그다음 추가 실측 모델을 순회한다:
+   `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemma-4-26b-a4b-it` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-helium` → `gemini-4-hydrogen` → `gemini-2.5-flash` → `gemini-3.1-flash-lite-preview` → `gemini-3-flash-preview` → `gemini-3.5-flash`.
    처음 연결되는 모델로 전환한다.
 3. **3차** — 그래도 안 되면 `/v1/models` 목록을 받아 전수 체크하고, 처음 연결되는 모델로 전환한다.
 
