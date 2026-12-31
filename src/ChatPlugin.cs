@@ -38,7 +38,7 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 
 	internal const string PluginName = "LOMChat";
 
-	internal const string PluginVersion = "0.60.127";
+	internal const string PluginVersion = "0.60.128";
 #if RELEASE
 	internal const bool IsRelease = true; // 배포판 — 개발 전용 UI(로그·프롬프트 보기·감사판·디버그 덤프)만 숨긴다.
 #else
@@ -1017,6 +1017,62 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		}
 	}
 
+	// 헤더 오른쪽: 현재 AI(제공업체·모델) · 컨텍스트 사용/한도 · 오늘 사용/일일 한도.
+	private string HeaderAiStatus()
+	{
+		try
+		{
+			string url = (_baseUrl != null) ? (_baseUrl.Value ?? string.Empty) : string.Empty;
+			string model = (_model != null) ? (_model.Value ?? string.Empty) : string.Empty;
+			string provider;
+			string lu = url.ToLowerInvariant();
+			if (lu.Contains("generativelanguage.googleapis.com"))
+			{
+				provider = L10n.T("ui.preset_gemini");
+			}
+			else if (lu.Contains("api.exaone.ai"))
+			{
+				provider = L10n.T("ui.preset_exaone");
+			}
+			else if (lu.Contains("kaggle"))
+			{
+				provider = L10n.T("ui.preset_kaggle");
+			}
+			else if (lu.Contains("colab"))
+			{
+				provider = L10n.T("ui.preset_colab");
+			}
+			else
+			{
+				provider = LlmClient.Normalize(url);
+				if (string.IsNullOrEmpty(provider))
+				{
+					provider = "-";
+				}
+			}
+			if (string.IsNullOrEmpty(model))
+			{
+				model = "-";
+			}
+			// 컨텍스트 사용량 추정: 시스템 프롬프트 + 최근 대화 줄(요청에 보내는 범위).
+			int used = _promptTokens;
+			int take = (_historyLines != null) ? _historyLines.Value : 8;
+			for (int i = Math.Max(0, _history.Count - take); i < _history.Count; i++)
+			{
+				used += PromptBuilder.EstimateTokens(_history[i].Content);
+			}
+			int ctxLimit = LlmClient.ContextLimitFor(model);
+			int rpdLimit = lu.Contains("generativelanguage.googleapis.com") ? LlmClient.GeminiRpdLimitFor(model) : 0;
+			string ctxText = (ctxLimit > 0) ? (used.ToString(CultureInfo.InvariantCulture) + "/" + ctxLimit.ToString(CultureInfo.InvariantCulture)) : "-";
+			string dayText = (rpdLimit > 0) ? (LlmClient.DailyUseFor(model).ToString(CultureInfo.InvariantCulture) + "/" + rpdLimit.ToString(CultureInfo.InvariantCulture)) : "-";
+			return L10n.F("ui.ai_status", provider, model, L10n.T("ui.context_label"), ctxText, L10n.T("ui.today_label"), dayText);
+		}
+		catch
+		{
+			return string.Empty;
+		}
+	}
+
 	private void OnGUI()
 	{
 		//IL_000d: Unknown result type (might be due to invalid IL or missing references)
@@ -1748,6 +1804,8 @@ public sealed class ChatPlugin : BaseUnityPlugin, LOMExtract.IExtractHost
 		string headerTitle = ((_current != null) ? PersonaLabel(_current) : "LOMChat") + ((!string.IsNullOrEmpty(headerNick)) ? (" — " + headerNick) : string.Empty) + ("  v" + PluginVersion);
 		GUILayout.BeginHorizontal();
 		GUILayout.Label(headerTitle, Theme.Name);
+		GUILayout.FlexibleSpace();
+		GUILayout.Label(HeaderAiStatus(), Theme.Muted);
 		GUILayout.EndHorizontal();
 		float headerAvail = Mathf.Max(Theme.S(200f), W - colW - Theme.S(12f));
 		GUILayout.BeginHorizontal();

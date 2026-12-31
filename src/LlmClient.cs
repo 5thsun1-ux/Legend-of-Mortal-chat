@@ -558,6 +558,27 @@ internal sealed class LlmClient
 		return _dailyUsage.TryGetValue(DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "|" + model, out n) ? n : 0;
 	}
 
+	// 헤더 표시용: 오늘 쓴 요청 수(제미나이 스로틀 기록 기준).
+	internal static int DailyUseFor(string model)
+	{
+		return DailyUse(model);
+	}
+
+	// 모델 컨텍스트 한도(토큰). 제미나이 채팅 1M · Gemma 4 256K · 판정 262K.
+	internal static int ContextLimitFor(string model)
+	{
+		string m = (model ?? string.Empty).ToLowerInvariant();
+		if (m.Contains("gemma-4-") || m.Contains("decision"))
+		{
+			return 262144;
+		}
+		if (m.Contains("generativelanguage") || m.Contains("gemini") || m.Contains("gemma"))
+		{
+			return 1048576;
+		}
+		return 0;
+	}
+
 	internal struct ModelUsage
 	{
 		public string Model;
@@ -589,6 +610,12 @@ internal sealed class LlmClient
 		if (m.Contains("gemini-2.5-flash")) { return 20; }
 		if (m.Contains("flash") || m.Contains("helium") || m.Contains("hydrogen")) { return 20; }
 		return 20;
+	}
+
+	// 헤더 표시용: 모델 일일 한도(제미나이 무료 티어). 0 = 해당 없음.
+	internal static int GeminiRpdLimitFor(string model)
+	{
+		return GeminiRpdLimit(model);
 	}
 
 	// 모델별 사용량 스냅샷(지난 1분·오늘) — AI 설정 탭 표시용.
